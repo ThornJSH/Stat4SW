@@ -67,6 +67,9 @@ function analysisFor_(key) {
     case 'rmanova': return runRepeatedAnova;
     case 'psm': return runPsm;
     case 'kmeans': return runKmeans;
+    case 'hclust': return runHclust;
+    case 'cox': return runCox;
+    case 'mds': return runMds;
     case 'cart': return runCart;
     default: return null;
   }
@@ -109,7 +112,8 @@ function runAnalysis(request) {
     var big = largeDataWarning_(dataset.n);
     if (big) result.warnings.unshift(big);
     // result 는 "시트로 내보내기"에 쓰도록 함께 돌려준다 (NaN, Infinity 는 JSON 으로 못 보내서 "." 로 바꾼 복사본)
-    return { title: result.title, html: renderResultHtml(result), result: jsonSafeResult_(result) };
+    // plain 은 "AI로 쉽게 해석"과 값 설명이 쓰는 평문 요약 (표의 서식 문자열만; 원자료와 차트는 없음)
+    return { title: result.title, html: renderResultHtml(result), result: jsonSafeResult_(result), plain: plainResult_(result) };
   } catch (e) {
     throw asUserError_(e, 'runAnalysis');
   }

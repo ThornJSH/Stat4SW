@@ -185,3 +185,38 @@ test('runLevene: 종속변수 여러 개, 끝까지 렌더링', () => {
   const html = R.renderResultHtml(res);
   assert.ok(html.includes('Levene의 등분산 검정') && html.includes('유의확률'));
 });
+
+/* ---------- Lilliefors ---------- */
+
+const lilRef = JSON.parse(fs.readFileSync(path.join(__dirname, 'reference', 'lilliefors.json'), 'utf8'));
+
+test('lillieforsTest: statsmodels lilliefors(table) 기준값 — D, 유의확률 (표 안은 보간, 표 위쪽 끝은 .001 이하)', () => {
+  assert.equal(lilRef.cases.length, 11);
+  lilRef.cases.forEach(c => {
+    const r = A.lillieforsTest(c.values);
+    assert.equal(r.n, c.n);
+    assert.ok(Math.abs(r.d - c.d) < 1e-12, c.name + ' D ' + r.d + ' vs ' + c.d);
+    if (c.ptype === 'table') assert.ok(relErr(r.p, c.p) < 1e-9, c.name + ' p ' + r.p + ' vs ' + c.p);
+    else if (c.ptype === 'tail') assert.ok(r.p > 0 && r.p <= 0.001, c.name + ' 위쪽 끝 p ' + r.p);
+    else assert.equal(r.p, 0.99);
+  });
+  assert.equal(A.lillieforsTest([1, 2, 3]).d, null);
+  assert.equal(A.lillieforsTest([5, 5, 5, 5, 5]).p, null);
+});
+
+test('runNormality: Lilliefors 옵션을 켜면 표가 추가되고, 끄면 기존 결과 그대로 (경고 포함)', () => {
+  const rows = [['a', 'b']];
+  lilRef.cases[0].values.forEach((v, i) => rows.push([v, i < 3 ? i : lilRef.cases[2].values[i % 4]]));
+  const d = ds(rows);
+  const off = A.runNormality(d, { vars: ['a', 'b'], options: {} });
+  const on = A.runNormality(d, { vars: ['a', 'b'], options: { lilliefors: true } });
+  assert.equal(on.blocks.length, off.blocks.length + 1);
+  assert.ok(!off.blocks.some(b => b.caption && b.caption.startsWith('Lilliefors')));
+  const tb = table(on, 'Lilliefors');
+  assert.deepEqual(tb.rows.map(r => r.n), [30, 30]);
+  assert.ok(Math.abs(tb.rows[0].d - lilRef.cases[0].d) < 1e-12 && relErr(tb.rows[0].p, lilRef.cases[0].p) < 1e-9);
+  assert.deepEqual(on.blocks.slice(0, 2), off.blocks.slice(0, 2));
+  assert.ok(R.renderResultHtml(on).includes('Lilliefors'));
+  const small = A.runNormality(ds([['a'], [1], [2], [4]]), { vars: ['a'], options: { lilliefors: true } });
+  assert.ok(small.warnings.some(w => w.includes('Lilliefors')) && table(small, 'Lilliefors').rows[0].d === null);
+});

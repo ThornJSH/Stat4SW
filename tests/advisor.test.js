@@ -77,7 +77,7 @@ test('getAdvisor: JSON 으로 오갈 수 있고(순환 없음) 표본 크기 안
   assert.deepEqual(back.tree.q, A.ADVISOR_TREE_.q);
   assert.equal(back.smallN, 30);
   assert.ok(back.smallNote.includes('가정 점검'));
-  assert.equal(back.tree.choices.length, 14);
+  assert.equal(back.tree.choices.length, 15);
 });
 
 /* ---------- 변수 기반 추천 ---------- */
@@ -150,7 +150,7 @@ test('GAS 시뮬레이션: adviseFromVariables 가 데이터에서 척도와 집
   assert.equal(run(['성별']).key, 'frequencies');
   assert.throws(() => run(['없는변수']), /찾을 수 없습니다/);
   const tree = JSON.parse(JSON.stringify(vm.runInContext('getAdvisor()', ctx)));
-  assert.equal(tree.tree.choices.length, 14);
+  assert.equal(tree.tree.choices.length, 15);
 });
 
 /* ---------- 넓게 보는 도우미 대화상자와 분석 창 연결 ---------- */

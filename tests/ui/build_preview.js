@@ -120,8 +120,17 @@ var Session = { getScriptTimeZone: function () { return 'Asia/Seoul'; } };
 var __props = {};
 var PropertiesService = { getUserProperties: function () { return {
   getProperty: function (k) { return k in __props ? __props[k] : null; },
-  setProperty: function (k, v) { __props[k] = v; window.__savedProps = __props; }
+  setProperty: function (k, v) { __props[k] = v; window.__savedProps = __props; },
+  deleteProperty: function (k) { delete __props[k]; }
 }; } };
+// AI 호출 흉내: 실제로 보내지 않고 요청을 window.__aiCalls 에 기록한 뒤 정해진 답을 돌려준다 (화면 확인용)
+window.__aiCalls = [];
+window.__aiReply = { code: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '생각 요약', thought: true }, { text: '**핵심 한 줄**: 두 집단의 평균 차이는 우연으로 볼 수 있는 정도입니다.\\n\\n# 쉬운 설명\\n* 남자와 여자의 점수 평균이 거의 같습니다.\\n- <b>태그</b>는 글자로 보입니다.' }] }, finishReason: 'STOP' }] }) };
+var UrlFetchApp = { fetch: function (url, options) {
+  window.__aiCalls.push({ url: url, headers: options.headers, payload: options.payload });
+  var r = window.__aiReply;
+  return { getResponseCode: function () { return r.code; }, getContentText: function () { return r.body; } };
+} };
 // ---- google.script.run 흉내: 서버 전역 함수를 비동기로 호출 ----
 function __makeRunner(ok, fail) {
   return new Proxy({}, { get: function (_, name) {
@@ -136,13 +145,15 @@ function __makeRunner(ok, fail) {
     };
   } });
 }
-var google = { script: { run: __makeRunner(null, null) } };
+window.__dialogSize = { w: 1100, h: 700 };
+var google = { script: { run: __makeRunner(null, null), host: { setWidth: function (w) { window.__dialogSize.w = w; }, setHeight: function (h) { window.__dialogSize.h = h; } } } };
 `;
 
 const include = name => read(name + '.html');
 let page = read('index.html')
-  .replace("<?!= include('style') ?>", include('style'))
-  .replace("<?!= include('client') ?>",
+  .replace("<?!= include('style') ?>", () => include('style'))
+  .replace('<script>var STAT4SW_MODE_BOOT = <?!= modeBootJson_() ?>;</script>', () => '<script>var STAT4SW_MODE_BOOT = { advanced: true, advancedKeys: [] };</script>')
+  .replace("<?!= include('client') ?>", () =>
     '<script>' + mock + '</script>\n' +
     serverFiles.map(f => '<script>\n' + read(f) + '\n</script>').join('\n') + '\n' +
     include('client'));
@@ -152,15 +163,22 @@ fs.writeFileSync(out, page);
 console.log('wrote', out);
 
 // 변수 설정 편집기(varedit.html) 미리보기: 같은 mock 과 서버 코드를 앞에 넣는다
-const editorPage = read('varedit.html').replace('<body>', '<body>\n<script>' + mock + '</script>\n' +
+const editorPage = read('varedit.html').replace('<body>', () => '<body>\n<script>' + mock + '</script>\n' +
   serverFiles.map(f => '<script>\n' + read(f) + '\n</script>').join('\n'));
 const out2 = path.join(__dirname, 'preview_varedit.html');
 fs.writeFileSync(out2, editorPage);
 console.log('wrote', out2);
 
 // 변수 계산(compute.html) 미리보기
-const computePage = read('compute.html').replace('<body>', '<body>\n<script>' + mock + '</script>\n' +
+const computePage = read('compute.html').replace('<body>', () => '<body>\n<script>' + mock + '</script>\n' +
   serverFiles.map(f => '<script>\n' + read(f) + '\n</script>').join('\n'));
 const out3 = path.join(__dirname, 'preview_compute.html');
 fs.writeFileSync(out3, computePage);
 console.log('wrote', out3);
+
+// AI 설정(aisettings.html) 미리보기
+const aiPage = read('aisettings.html').replace('<body>', () => '<body>\n<script>' + mock + '</script>\n' +
+  serverFiles.map(f => '<script>\n' + read(f) + '\n</script>').join('\n'));
+const out4 = path.join(__dirname, 'preview_aisettings.html');
+fs.writeFileSync(out4, aiPage);
+console.log('wrote', out4);

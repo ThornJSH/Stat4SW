@@ -27,7 +27,7 @@ test('일반/고급 분류: client.html 의 모든 분석이 기본 또는 고�
   basic.concat(adv).forEach(k => assert.ok(keys.includes(k), `${k}: client.html 에 없는 분석 키`));
   assert.equal(basic.length + adv.length, keys.length);
   assert.equal(basic.length, 18);
-  assert.equal(adv.length, 19);
+  assert.equal(adv.length, 22);
 });
 
 test('정보·저작권 화면과 LICENSE: 저작권자 표기, MIT 문구, 상표 고지, 직접 구현 안내가 있고 두 곳의 표기가 같다', () => {
@@ -83,7 +83,7 @@ function runBuildList(advanced) {
   return { ctx, els };
 }
 
-test('고급 분석 켜기/끄기: 분석 창의 분석 목록이 모드에 따라 실제로 걸러진다 (꺼짐 18개, 켜짐 37개, 고급 분석을 보던 중 꺼지면 첫 기본 분석으로)', () => {
+test('고급 분석 켜기/끄기: 분석 창의 분석 목록이 모드에 따라 실제로 걸러진다 (꺼짐 18개, 켜짐 40개, 고급 분석을 보던 중 꺼지면 첫 기본 분석으로)', () => {
   const count = els => (els.analysis.innerHTML.match(/<option value="/g) || []).length;
   const off = runBuildList(false);
   const sel = off.ctx.run('frequencies');
@@ -92,12 +92,12 @@ test('고급 분석 켜기/끄기: 분석 창의 분석 목록이 모드에 따�
   M.BASIC_ANALYSES_.forEach(k => assert.ok(off.els.analysis.innerHTML.includes('value="' + k + '"'), k + ' 가 기본 목록에 없음'));
   assert.equal(sel, 'frequencies');
   ['연구 설계', '생존 분석', '다변량 탐색'].forEach(g => assert.ok(!off.els.analysis.innerHTML.includes('label="' + g), g + ' 묶음이 숨겨지지 않음'));   // 기본 분석이 하나도 없는 묶음은 통째로 숨긴다
-  assert.ok(off.els.modeHint.textContent.includes('고급 분석 19개는 숨겨져 있습니다'));
+  assert.ok(off.els.modeHint.textContent.includes('고급 분석 22개는 숨겨져 있습니다'));
   assert.equal(off.ctx.run('anova2'), 'frequencies');                    // 고급 분석을 보던 중 꺼지면 목록의 첫 분석으로
   assert.equal(off.els.analysis.value, 'frequencies');
   const on = runBuildList(true);
   on.ctx.run('anova2');
-  assert.equal(count(on.els), 37);
+  assert.equal(count(on.els), 40);
   assert.equal(on.els.analysis.value, 'anova2');
   assert.ok(on.els.modeHint.textContent.includes('고급 분석이 켜져 있습니다'));
 });

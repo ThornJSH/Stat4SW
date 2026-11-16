@@ -163,7 +163,7 @@ test('시험 데이터 도구: 기본 예제는 변수가 기본 26열을 넘으
 });
 
 /** 시험 데이터를 시트에 넣은 뒤 같은 요청으로 분석을 돌려 기대값과 비교한다 (시트 읽기와 변수정의 해석까지 포함한 끝에서 끝) */
-for (const id of ['logistic-2', 'logistic-4', 'logistic-5', 'logistic-6', 'reliability-2', 'moderation-2', 'mw-2', 'distance-2', 'psm-1', 'kmeans-1', 'cart-1', 'cart-3', 'mcnemar-1', 'effect-1', 'friedman-1', 'rmanova-1', 'hierarchical-2', 'efa-1', 'efa-4', 'anova2-2', 'mixed-1', 'kappa-3', 'icc-2', 'ologit-1', 'partcorr-1', 'km-1', 'km-2', 'anova-1', 'anova-2', 'binom-1', 'binom-2', 'cochran-1', 'cochran-2', 'kendall-1', 'kendall-2', 'ipa-1', 'ipa-2']) {
+for (const id of ['logistic-2', 'logistic-4', 'logistic-5', 'logistic-6', 'reliability-2', 'moderation-2', 'mw-2', 'distance-2', 'psm-1', 'kmeans-1', 'cart-1', 'cart-3', 'mcnemar-1', 'mcnemar-3', 'normality-lil', 'hclust-1', 'hclust-2', 'cox-1', 'cox-2', 'mds-1', 'mds-2', 'effect-1', 'friedman-1', 'rmanova-1', 'hierarchical-2', 'efa-1', 'efa-4', 'anova2-2', 'mixed-1', 'kappa-3', 'icc-2', 'ologit-1', 'partcorr-1', 'km-1', 'km-2', 'anova-1', 'anova-2', 'binom-1', 'binom-2', 'cochran-1', 'cochran-2', 'kendall-1', 'kendall-2', 'ipa-1', 'ipa-2']) {
   test(`시험 데이터 ${id}: 시트에 넣은 뒤 runAnalysis 로 돌려도 기준값과 일치한다 (끝에서 끝)`, () => {
     const wb = makeWorkbook({ '데이터': ORIGINAL_DATA, '변수정의': ORIGINAL_VARS });
     const ctx = loadGasWith(wb.env);

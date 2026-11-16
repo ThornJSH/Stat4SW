@@ -34,6 +34,12 @@
     table.prev td.r { text-align: right; font-variant-numeric: tabular-nums; }
     .buttons { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
     #msg { margin-left: 6px; }
+    .grid textarea { width: 100%; min-height: 84px; font: inherit; padding: 4px 6px; border: 1px solid #c4c7c5; border-radius: 4px; resize: vertical; }
+    .grid input.wide { width: 100%; }
+    .grid .sub { grid-column: 1 / -1; }
+    table.prev td.note { color: #5f6368; padding: 0 6px 6px; border-bottom: 1px solid #e0e0e0; }
+    #valHint { margin-top: 6px; }
+    #valHint div { padding: 1px 0; }
   </style>
 </head>
 <body>
@@ -48,6 +54,8 @@
     <label><input type="radio" name="mode" value="reverse" checked> 역문항 처리</label>
     <label><input type="radio" name="mode" value="agg"> 합계·평균</label>
     <label><input type="radio" name="mode" value="z"> z점수</label>
+    <label><input type="radio" name="mode" value="bin"> 구간 나누기</label>
+    <label><input type="radio" name="mode" value="recode"> 값 바꾸기</label>
   </div>
   <div id="modeHelp" class="muted"></div>
 
@@ -78,6 +86,36 @@
     <label for="suffixZ">새 변수 이름 접미사</label><input id="suffixZ" type="text" value="_z" maxlength="20">
   </div>
 
+  <div id="optBin" class="grid" style="display:none">
+    <label>나누는 방법</label>
+    <span>
+      <label><input type="radio" name="binMethod" value="edges" checked> 직접 경계값</label>&nbsp;&nbsp;
+      <label><input type="radio" name="binMethod" value="width"> 등간격</label>&nbsp;&nbsp;
+      <label><input type="radio" name="binMethod" value="quantile"> 백분위(사례 수가 비슷하게)</label>
+    </span>
+    <label for="binEdges" id="binEdgesLabel">경계값</label><input id="binEdges" class="wide" type="text" placeholder="예: 30, 40, 50, 60 (쉼표나 공백으로 구분)">
+    <label for="binK" id="binKLabel">구간 수</label><input id="binK" type="number" min="2" max="30" step="1" value="4">
+    <label>경계의 처리</label>
+    <span>
+      <label><input type="radio" name="binClosed" value="left" checked> 경계값 이상 ~ 다음 경계 미만 (30~39세)</label><br>
+      <label><input type="radio" name="binClosed" value="right"> 경계값 초과 ~ 다음 경계 이하 (30 초과 40 이하)</label>
+    </span>
+    <label for="suffixB">새 변수 이름 접미사</label><input id="suffixB" type="text" value="_구간" maxlength="20">
+    <label for="binLabels">값 레이블(선택)</label><input id="binLabels" class="wide" type="text" placeholder="비우면 자동: 1=29 이하, 2=30~39, … (직접 쓰면 예: 1=청년, 2=중년, 3=장년)">
+  </div>
+  <div id="binHint" class="muted" style="display:none;margin-top:4px">경계값은 안쪽 경계만 적습니다: 경계 3개면 구간 4개이고 맨 아래·맨 위 구간은 끝이 열려 있습니다. 새 변수는 구간 번호(1, 2, …)의 서열 척도이고 구간 이름은 변수정의의 값 레이블로 들어갑니다. 같은 경계를 선택한 모든 변수에 적용합니다.</div>
+
+  <div id="optRecode" class="grid" style="display:none">
+    <label class="sub" for="recRules">바꿀 규칙 (한 줄에 하나: 옛 값 = 새 값)</label>
+    <div class="sub"><textarea id="recRules" placeholder="1, 2 = 1&#10;3 = 2&#10;4~5 = 3&#10;99 = 결측&#10;나머지 = 9"></textarea></div>
+    <label for="recScale">새 변수의 척도</label>
+    <select id="recScale"><option value="">원래대로</option><option value="nominal">명목</option><option value="ordinal">서열</option><option value="scale">연속</option></select>
+    <label for="suffixC">새 변수 이름 접미사</label><input id="suffixC" type="text" value="_new" maxlength="20">
+    <label for="recLabels">값 레이블(선택)</label><input id="recLabels" class="wide" type="text" placeholder="새 값의 이름, 예: 1=낮음, 2=보통, 3=높음">
+  </div>
+  <div id="recHint" class="muted" style="display:none;margin-top:4px">옛 값은 쉼표로 여러 개, 숫자 범위는 <code>4~5</code>(양 끝 포함), 글자도 됩니다. 새 값 자리에 <code>결측</code>이라고 쓰면 빈 칸이 됩니다. <code>나머지</code>는 다른 규칙에 걸리지 않은 값 전부이고 한 번만 쓸 수 있습니다. 위쪽 규칙이 먼저 적용되고, 어느 규칙에도 안 걸린 값은 그대로 둡니다 (미리보기에 알려 줍니다).</div>
+  <div id="valHint" class="muted"></div>
+
   <div class="buttons">
     <button id="preview" class="primary" type="button">미리보기</button>
     <span id="msg"></span>
@@ -98,7 +136,9 @@
     var HELP = {
       reverse: '값을 뒤집습니다: 새 값 = 최솟값 + 최댓값 − 값 (1~5점 척도라면 1↔5, 2↔4). 부정 문항을 다른 문항과 같은 방향으로 맞출 때 씁니다. 척도 범위 밖의 값은 결측이 됩니다.',
       agg: '여러 문항을 하나로 합칩니다. 응답하지 않은 문항이 있을 수 있으면 합계보다 평균이 비교하기 좋습니다. 역문항은 먼저 역문항 처리를 하고 새 열을 고르세요.',
-      z: '평균이 0, 표준편차가 1이 되도록 표준화합니다: (값 − 평균) / 표준편차 (표본 표준편차).'
+      z: '평균이 0, 표준편차가 1이 되도록 표준화합니다: (값 − 평균) / 표준편차 (표본 표준편차).',
+      bin: '숫자(나이, 점수, 소득 등)를 몇 개의 구간으로 묶어 구간 번호를 새 열에 만듭니다. 경계를 직접 정하거나, 최솟값~최댓값을 같은 폭으로, 또는 사례 수가 비슷하도록(사분위 등) 나눕니다.',
+      recode: '값을 다른 값으로 바꾸거나 합칩니다 (예: 1·2→1, 3→2, 4·5→3). 원본 열은 그대로 두고 바꾼 결과를 새 열에 만듭니다. 글자 값(예: 서울)도 숫자 코드로 바꿀 수 있습니다.'
     };
 
     function $(id) { return document.getElementById(id); }
@@ -112,6 +152,7 @@
     function fmt(v) { return v === null || v === undefined || v === '' ? '' : (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v)); }
 
     function usable(v) {
+      if (mode() === 'recode') return v.distinctCount > 0 ? '' : '값이 없는 변수입니다';
       if (!v.numeric) return '숫자가 아닌 값이 있어 계산할 수 없습니다';
       if (mode() === 'reverse' && v.scale === 'nominal') return '명목 척도는 역코딩할 수 없습니다 (척도를 서열이나 연속으로 바꾸세요)';
       return '';
@@ -153,6 +194,27 @@
       } else {
         $('rangeHint').textContent = '';
       }
+      renderValHint(info);
+      hidePreview();
+    }
+
+    function renderValHint(info) {
+      var box = $('valHint');
+      if (mode() !== 'recode' || !info.length) { box.innerHTML = ''; return; }
+      box.innerHTML = info.map(function (v) {
+        var body;
+        if (v.distinct === null) body = '값이 ' + v.distinctCount + '종으로 많아 목록을 줄입니다 (규칙으로 범위를 쓰세요)';
+        else body = v.distinct.map(function (d) { return esc(d.value) + (d.label ? '(' + esc(d.label) + ')' : '') + ' ' + d.n + '건'; }).join(' · ');
+        return '<div><b>' + esc(v.name) + '</b>의 값: ' + body + '</div>';
+      }).join('');
+    }
+
+    function binMethod() { return document.querySelector('input[name=binMethod]:checked').value; }
+    function binClosed() { return document.querySelector('input[name=binClosed]:checked').value; }
+    function updateBinMethod() {
+      var m = binMethod();
+      $('binEdges').style.display = $('binEdgesLabel').style.display = m === 'edges' ? '' : 'none';
+      $('binK').style.display = $('binKLabel').style.display = m === 'edges' ? 'none' : '';
       hidePreview();
     }
 
@@ -164,6 +226,9 @@
       $('optAgg').style.display = m === 'agg' ? '' : 'none';
       $('aggHint').style.display = m === 'agg' ? '' : 'none';
       $('optZ').style.display = m === 'z' ? '' : 'none';
+      $('optBin').style.display = $('binHint').style.display = m === 'bin' ? '' : 'none';
+      $('optRecode').style.display = $('recHint').style.display = m === 'recode' ? '' : 'none';
+      if (m === 'bin') updateBinMethod();
       renderList();
     }
 
@@ -173,6 +238,8 @@
       var m = mode(), names = selected();
       if (m === 'reverse') return { kind: 'reverse', vars: names, min: $('min').value, max: $('max').value, suffix: $('suffixR').value };
       if (m === 'z') return { kind: 'z', vars: names, suffix: $('suffixZ').value };
+      if (m === 'bin') return { kind: 'bin', vars: names, method: binMethod(), k: $('binK').value, edges: $('binEdges').value, closed: binClosed(), suffix: $('suffixB').value, valueLabels: $('binLabels').value };
+      if (m === 'recode') return { kind: 'recode', vars: names, rules: $('recRules').value, scale: $('recScale').value, suffix: $('suffixC').value, valueLabels: $('recLabels').value };
       return { kind: aggKind(), vars: names, name: $('aggName').value, minValid: $('minValid').value };
     }
 
@@ -182,7 +249,8 @@
       $('previewTable').innerHTML = '<table class="prev"><thead><tr><th>열</th><th>변수명</th><th>라벨</th><th>유효</th><th>결측</th><th>최솟값</th><th>최댓값</th><th>평균</th><th>앞의 값</th></tr></thead><tbody>' +
         p.columns.map(function (c) {
           return '<tr><td>' + esc(c.column) + '</td><td>' + esc(c.name) + '</td><td>' + esc(c.label) + '</td><td class="r">' + c.valid + '</td><td class="r">' + c.missing +
-            '</td><td class="r">' + fmt(c.min) + '</td><td class="r">' + fmt(c.max) + '</td><td class="r">' + fmt(c.mean) + '</td><td>' + esc(c.sample.map(function (v) { return v === null ? '·' : fmt(v); }).join(', ')) + '</td></tr>';
+            '</td><td class="r">' + fmt(c.min) + '</td><td class="r">' + fmt(c.max) + '</td><td class="r">' + fmt(c.mean) + '</td><td>' + esc(c.sample.map(function (v) { return v === null ? '·' : fmt(v); }).join(', ')) + '</td></tr>' +
+            (c.note || c.valueLabels ? '<tr><td></td><td colspan="8" class="note">' + (c.note ? '값별 사례 수: ' + esc(c.note) : '') + (c.note && c.valueLabels ? '<br>' : '') + (c.valueLabels ? '값 레이블: ' + esc(c.valueLabels) : '') + '</td></tr>' : '');
         }).join('') + '</tbody></table><div class="muted" style="margin-top:4px">데이터 탭 ' + esc(p.columns[0].column) + (p.columns.length > 1 ? '~' + esc(p.columns[p.columns.length - 1].column) : '') + '열에 새로 씁니다. 결측은 빈 칸으로 둡니다.</div>';
       $('previewBox').style.display = '';
     }
@@ -208,7 +276,10 @@
     });
     ['min', 'max'].forEach(function (id) { $(id).addEventListener('input', function () { $(id).dataset.touched = '1'; hidePreview(); }); });
     $('minValid').addEventListener('input', function () { state.minValidTouched = true; hidePreview(); });
-    ['suffixR', 'suffixZ', 'aggName'].forEach(function (id) { $(id).addEventListener('input', hidePreview); });
+    ['suffixR', 'suffixZ', 'aggName', 'suffixB', 'suffixC', 'binEdges', 'binK', 'binLabels', 'recRules', 'recLabels'].forEach(function (id) { $(id).addEventListener('input', hidePreview); });
+    $('recScale').addEventListener('change', hidePreview);
+    document.querySelectorAll('input[name=binMethod]').forEach(function (r) { r.addEventListener('change', updateBinMethod); });
+    document.querySelectorAll('input[name=binClosed]').forEach(function (r) { r.addEventListener('change', hidePreview); });
     document.querySelectorAll('input[name=aggKind]').forEach(function (r) {
       r.addEventListener('change', function () {
         if (['평균', '합계', ''].indexOf($('aggName').value.trim()) >= 0) $('aggName').value = aggKind() === 'sum' ? '합계' : '평균';

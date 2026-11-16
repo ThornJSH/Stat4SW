@@ -64,11 +64,54 @@ test('runMcnemar: 결측 제외, 경고(불일치 쌍 적음·없음), 입력 �
   const nochange = M.runMcnemar(same, { first: ['전'], second: ['후'], options: {} });
   assert.ok(nochange.warnings.some(w => w.includes('하나도 없어')));
   assert.equal(table(nochange, 'McNemar 검정 통계량').rows[0].exactP, 1);
-  const three = Data.buildDataset([['전', '후'], [0, 1], [1, 2], [2, 0]], []);
-  assert.throws(() => M.runMcnemar(three, { first: ['전'], second: ['후'], options: {} }), /정확히 2가지[\s\S]*3가지/);
+  const many = Data.buildDataset([['전', '후']].concat(Array.from({ length: 14 }, (_, i) => [i, (i + 1) % 14])), []);
+  assert.throws(() => M.runMcnemar(many, { first: ['전'], second: ['후'], options: {} }), /14가지로 너무 많습니다/);
   const one = Data.buildDataset([['전', '후'], [1, 1], [1, 1], [1, 1]], []);
   assert.throws(() => M.runMcnemar(one, { first: ['전'], second: ['후'], options: {} }), /1가지/);
   assert.throws(() => M.runMcnemar(ds, { first: ['전'], second: ['전'], options: {} }), /서로 다른/);
   assert.throws(() => M.runMcnemar(ds, { first: [], second: ['후'], options: {} }), /변수를 선택|하나씩/);
   assert.throws(() => M.runMcnemar(Data.buildDataset([['전', '후'], [0, 1]], []), { first: ['전'], second: ['후'], options: {} }), /2건 이상/);
+});
+
+const sm = JSON.parse(fs.readFileSync(path.join(__dirname, 'reference', 'stuartmaxwell.json'), 'utf8'));
+
+test('stuartMaxwellTest: statsmodels(SquareTable) 기준값 — Stuart–Maxwell과 Bowker (연결되지 않은 범주 묶음 포함)', () => {
+  assert.equal(sm.cases.length, 7);
+  sm.cases.forEach(c => {
+    const t = M.stuartMaxwellTest(c.table);
+    assert.equal(t.sm.df, c.sm_df, c.name + ' 자유도');
+    assert.ok(near(t.sm.chi2, c.sm_chi2, 1e-9) || Math.abs(t.sm.chi2 - c.sm_chi2) < 1e-9, `${c.name} SM ${t.sm.chi2} vs ${c.sm_chi2}`);
+    assert.ok(near(t.sm.p, c.sm_p, 1e-7) || Math.abs(t.sm.p - c.sm_p) < 1e-12, c.name + ' SM p');
+    assert.equal(t.bowker.df, c.bowker_df, c.name + ' Bowker 자유도');
+    assert.ok(near(t.bowker.chi2, c.bowker_chi2, 1e-9) && near(t.bowker.p, c.bowker_p, 1e-7), c.name + ' Bowker');
+    assert.equal(t.nd, c.nd);
+  });
+});
+
+test('runMcnemar: 3범주 이상이면 행 단위 자료에서 Stuart–Maxwell 표를 만들고 기준값과 같다 (값 레이블·1~4 코딩)', () => {
+  sm.cases.filter(c => c.table.every((r, i) => r.some(v => v > 0) || c.table.some(rr => rr[i] > 0))).forEach(c => {   // 자료에 나타나지 않는 범주(빈 행·열)는 행 단위 자료로 만들 수 없다
+    const res = run(c);
+    assert.ok(res.title.startsWith('Stuart–Maxwell 검정') && res.analysis === 'mcnemar', c.name);
+    const x = table(res, '교차표').rows;
+    for (let i = 0; i < c.k; i++) for (let j = 0; j < c.k; j++) assert.equal(x[i]['c' + j], c.table[i][j], c.name);
+    assert.equal(x[c.k].total, c.n);
+    const s = table(res, 'Stuart–Maxwell·Bowker').rows;
+    assert.ok(Math.abs(s[0].chi2 - c.sm_chi2) < 1e-9 && s[0].df === c.sm_df, c.name);
+    assert.ok(near(s[1].chi2, c.bowker_chi2, 1e-9) && s[1].df === c.bowker_df, c.name);
+    const m = table(res, '범주별 비율의 변화').rows;
+    assert.equal(m.length, c.k);
+    assert.ok(Math.abs(m.reduce((a, r) => a + r.diff, 0)) < 1e-9, '변화 합 0');
+  });
+  const labs = { '0': '미취업', '1': '시간제', '2': '정규직' };
+  const lab = run(sm.cases[0], {}, labs);
+  assert.deepEqual(table(lab, '교차표').columns.map(c => c.label), ['전 \\ 후', '미취업', '시간제', '정규직', '합계']);
+  assert.ok(R.renderResultHtml(lab).includes('Stuart–Maxwell') && Ex.resultToGrid(lab).rows.length > 12);
+  const gap = Data.buildDataset([['전', '후'], [0, 1], [1, 2], [2, 0], ['', 1], [1, '']], []);
+  const gres = M.runMcnemar(gap, { first: ['전'], second: ['후'], options: {} });
+  assert.equal(gres.warnings.filter(w => w.includes('목록별 결측 제거')).length, 1, '결측 제외 경고는 한 번만');
+  const disc = run(sm.cases[5]);
+  assert.ok(disc.warnings.some(w => w.includes('자유도가 1로 줄었습니다')));
+  const nochange = M.runMcnemar(Data.buildDataset([['전', '후'], [0, 0], [1, 1], [2, 2], [0, 0], [1, 1]], []), { first: ['전'], second: ['후'], options: {} });
+  assert.ok(nochange.warnings.some(w => w.includes('하나도 없어')));
+  assert.equal(table(nochange, 'Stuart–Maxwell·Bowker').rows[0].chi2, null);
 });

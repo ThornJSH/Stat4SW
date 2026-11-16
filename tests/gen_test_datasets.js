@@ -21,6 +21,9 @@ const NO_DATA = ['power'];
 const SAMPLE_COVERED = ['frequencies', 'descriptives', 'normality', 'levene', 'ttest1', 'ttestInd', 'ttestPaired', 'anova', 'correlation', 'crosstab', 'regression', 'wilcoxonPaired'];
 
 const ANALYSIS_LABELS = {
+  cox: 'Cox 비례위험모형 (생존 회귀)',
+  hclust: '계층적 군집분석 (덴드로그램)', mds: '다차원 척도법 (MDS, 사례 배치도)',
+  normality: '정규성 검정 (Lilliefors 옵션)',
   mannWhitney: 'Mann-Whitney U 검정', wilcoxonOne: 'Wilcoxon 부호순위 검정 (일표본)', kruskalWallis: 'Kruskal-Wallis 검정',
   reliability: '신뢰도 분석 (크론바흐 α)', moderation: '조절효과 분석', mediation: '매개효과 분석', logistic: '로지스틱 회귀', distance: '거리·유사도 (마할라노비스 이상치)', psm: '성향점수 매칭', kmeans: 'k-평균 군집분석', cart: '의사결정나무 (CART)', mcnemar: 'McNemar 검정', ttestInd: '독립표본 t검정', ttestPaired: '대응표본 t검정', ttest1: '일표본 t검정', friedman: 'Friedman 검정', rmanova: '반복측정 분산분석 (집단변수는 선택)', kappa: '평가자 일치도 (kappa)', icc: '급내상관 (ICC)', ologit: '서열 로지스틱 회귀 (비례오즈)', correlation: '상관분석 (편상관, 켄달 타우-b)', km: 'Kaplan–Meier 생존분석 (log-rank)', anova: '일원 분산분석 (LSD·Šidák·Dunnett 사후검정)', binom: '이항 검정 (성공 비율 검정)', cochran: 'Cochran Q 검정 (예/아니오, 3회 이상 반복측정)', ipa: 'IPA 중요도–수행도 분석', hierarchical: '위계적 회귀 (단계별 변수 추가)', efa: '탐색적 요인분석 (EFA)', anova2: '이원 분산분석 (요인 2개)'
 };
@@ -350,7 +353,7 @@ const mcRef = REF('mcnemar.json');
     header: ['사전취업', '사후취업'], rows: c.before.map((v, i) => [v, c.after[i]]),
     varRows: [['사전취업', '프로그램 전 취업 여부', '명목', '0=미취업, 1=취업', ''], ['사후취업', '프로그램 후 취업 여부', '명목', '0=미취업, 1=취업', '']],
     request: { analysis: 'mcnemar', first: ['사전취업'], second: ['사후취업'], options: {} },
-    guide: ['분석: McNemar 검정 (비모수, 전·후 예/아니오)', '변수1(전): 사전취업, 변수2(후): 사후취업', '옵션 없음',
+    guide: ['분석: McNemar·Stuart–Maxwell 검정 (비모수, 전·후 범주 변화)', '변수1(전): 사전취업, 변수2(후): 사후취업', '옵션 없음',
       '교차표의 칸 수(미취업→취업 ' + c.b + '명, 취업→미취업 ' + c.c + '명)와 정확 유의확률, 카이제곱, 비율 차이, 오즈비가 기대 결과와 같은지 본다.'],
     expected: [
       ex('미취업→취업 (b)', '교차표', 0, 'c1', c.b), ex('취업→미취업 (c)', '교차표', 1, 'c0', c.c), ex('값이 바뀐 쌍', T, 0, 'nd', c.nd),
@@ -359,6 +362,114 @@ const mcRef = REF('mcnemar.json');
     ]
   });
 });
+
+/* ---------- McNemar 확장: Stuart–Maxwell + Bowker (범주 3가지 이상) ---------- */
+const smRef = REF('stuartmaxwell.json');
+[[0, 'mcnemar-3', '프로그램 전후 취업 상태 3가지(0=미취업, 1=시간제, 2=정규직)의 분포 변화', ['0=미취업, 1=시간제, 2=정규직', '0=미취업, 1=시간제, 2=정규직']],
+  [3, 'mcnemar-4', '5점 척도 만족도의 전·후 분포 변화(1~5가 아니라 0~4로 코딩). 아래쪽 범주로 이동한 쌍이 더 많다', ['0=매우 낮음 ~ 4=매우 높음', '0=매우 낮음 ~ 4=매우 높음']]].forEach(([idx, id, desc, vl]) => {
+  const c = smRef.cases[idx];
+  const T = 'Stuart–Maxwell·Bowker';
+  entries.push({
+    id: id, analysis: 'mcnemar', title: 'Stuart–Maxwell 검정: ' + c.name, description: desc + ' — ' + c.n + '명. 범주가 3가지 이상이면 McNemar 분석이 자동으로 Stuart–Maxwell(+Bowker) 검정으로 바뀐다.',
+    header: ['전', '후'], rows: c.before.map((v, i) => [v, c.after[i]]),
+    varRows: [['전', '프로그램 전', '명목', vl[0], ''], ['후', '프로그램 후', '명목', vl[1], '']],
+    request: { analysis: 'mcnemar', first: ['전'], second: ['후'], options: {} },
+    guide: ['분석: McNemar·Stuart–Maxwell 검정 (비모수, 전·후 범주 변화) — 범주가 3가지 이상이면 자동으로 Stuart–Maxwell 검정으로 계산됨', '변수1(전): 전, 변수2(후): 후', '옵션 없음',
+      '교차표의 칸 수와 Stuart–Maxwell(전·후 분포 비교)·Bowker(대칭성) 카이제곱·자유도·유의확률이 기대 결과와 같은지 본다.'],
+    expected: [
+      ex('교차표 (1행, 1열)', '교차표', 0, 'c0', c.table[0][0]),
+      ex('교차표 (1행, 2열)', '교차표', 0, 'c1', c.table[0][1]),
+      ex('Stuart–Maxwell 카이제곱', T, 0, 'chi2', c.sm_chi2), ex('Stuart–Maxwell 자유도', T, 0, 'df', c.sm_df), ex('Stuart–Maxwell 유의확률', T, 0, 'p', c.sm_p),
+      ex('Bowker 카이제곱', T, 1, 'chi2', c.bowker_chi2), ex('Bowker 자유도', T, 1, 'df', c.bowker_df), ex('Bowker 유의확률', T, 1, 'p', c.bowker_p)
+    ]
+  });
+});
+
+/* ---------- 계층적 군집분석, 다차원 척도법 ---------- */
+{
+  const cl = REF('cluster.json');
+  const METHOD_TEXT = { ward: 'Ward', average: '평균 연결', complete: '최장 연결', single: '최단 연결' };
+  const MEASURE_TEXT = { euclid: '유클리드', sqeuclid: '제곱 유클리드', cityblock: '맨해튼', chebyshev: '체비쇼프' };
+  const colsOf = c => Array.from({ length: c.values[0].length }, (_, j) => 'x' + (j + 1));
+  [[0, 'hclust-1', '세 변수(x1~x3)에 3개의 집단이 섞여 있는 40사례를 Ward 방법으로 군집한다'], [3, 'hclust-2', '같은 40사례를 최단 연결법으로 군집하고 군집 수 4개로 나눈다 (연결법에 따라 높이와 군집 크기가 달라진다)']].forEach(([idx, id, desc]) => {
+    const c = cl.hclust[idx], names = colsOf(c), n = c.values.length;
+    const std = 'z점수';
+    const expected = [
+      ex('첫 병합의 거리', '병합 일정표', 0, 'h', c.heights[0]), ex('마지막 병합의 거리', '병합 일정표', n - 2, 'h', c.heights[n - 2]), ex('마지막 병합의 군집 크기', '병합 일정표', n - 2, 'size', c.sizes[n - 2]),
+      ex('군집 1의 사례 수', '군집별 사례 수', 0, 'n', c.cluster_sizes[0]), ex('군집 2의 사례 수', '군집별 사례 수', 1, 'n', c.cluster_sizes[1]),
+      ex('군집 수 판단 보조: 마지막 병합 후 군집 수', '군집 수 판단 보조', 9, 'clusters', 1)
+    ];
+    entries.push({
+      id: id, analysis: 'hclust', title: '계층적 군집분석: ' + c.name, description: desc + ' — ' + n + '사례. 덴드로그램이 함께 그려진다.',
+      header: names, rows: c.values,
+      varRows: names.map(nm => [nm, nm, '연속', '', '']),
+      request: { analysis: 'hclust', vars: names, options: { method: c.method, measure: c.measure, standardize: 'z', k: String(c.k), dendrogram: true } },
+      guide: ['분석: 계층적 군집분석 (덴드로그램) (묶음 다변량 탐색)', '변수: ' + names.join(', '), '옵션: 연결법 "' + METHOD_TEXT[c.method] + '", 군집 수 ' + c.k + ', 표준화 "' + std + '", 거리(세부 옵션) ' + MEASURE_TEXT[c.measure],
+        '병합 일정표의 첫·마지막 병합 거리, 군집별 사례 수가 기대 결과와 같은지 본다 (scipy 기준). 덴드로그램의 점선이 군집 수 ' + c.k + '개로 나눈 높이이다.'],
+      expected: expected
+    });
+  });
+  [[0, 'mds-1', '세 집단이 섞인 25사례를 유클리드 거리로 2차원 배치도에 나타낸다 (주성분과 같은 결과)'], [1, 'mds-2', '같은 25사례를 맨해튼 거리로 배치한다 — 음수 고유값이 생겨 경고가 나온다']].forEach(([idx, id, desc]) => {
+    const c = cl.mds[idx], names = colsOf(c);
+    const expected = [
+      ex('설명 비율(GOF, 양의 고유값 기준)', '적합도 요약', 1, 'value', c.gof), ex('스트레스-1', '적합도 요약', 3, 'value', c.stress),
+      ex('첫째 고유값', '고유값', 0, 'eig', c.eig[0]), ex('둘째 고유값', '고유값', 1, 'eig', c.eig[1]), ex('1차원일 때 스트레스-1', '차원 수별 적합도', 0, 'stress', c.dim_stress[0])
+    ];
+    entries.push({
+      id: id, analysis: 'mds', title: '다차원 척도법: ' + c.name, description: desc + ' — ' + c.values.length + '사례.',
+      header: names, rows: c.values,
+      varRows: names.map(nm => [nm, nm, '연속', '', '']),
+      request: { analysis: 'mds', vars: names, options: { dims: String(c.dims), standardize: 'z', measure: c.measure } },
+      guide: ['분석: 다차원 척도법 (MDS, 사례 배치도) (묶음 다변량 탐색)', '변수: ' + names.join(', '), '옵션: 차원 수 ' + c.dims + ', 표준화 "z점수", 거리(세부 옵션) ' + MEASURE_TEXT[c.measure],
+        '적합도 요약, 고유값, 차원 수별 스트레스가 기대 결과와 같은지 본다 (numpy 고유분해 기준). 배치도 좌표의 부호와 방향은 임의이다.'],
+      expected: expected
+    });
+  });
+}
+
+/* ---------- Cox 비례위험모형 ---------- */
+{
+  const cx = REF('cox.json');
+  const T1 = '방정식의 변수', T2 = '전체 모형 검정', T3 = '모형 요약';
+  [[0, 'cox-1', '90명의 생존 자료에 연속 공변량(x1)과 이분 공변량(x2)을 넣는다. 동점이 거의 없다', false], [3, 'cox-2', '120명의 생존 자료에 연속 공변량(x1)과 3범주 변수(g, 더미로 자동 변환)를 넣는다. 시간을 0.05 단위로 반올림해 동점이 있다(Efron)', true]].forEach(([idx, id, desc, hasFactor]) => {
+    const c = cx.cases[idx];
+    const covNames = hasFactor ? ['x1'] : c.names;
+    const header = ['시간', '사건'].concat(covNames, hasFactor ? ['g'] : []);
+    const rows = c.time.map((tm, i) => [tm, c.event[i]].concat(covNames.map(nm => c.cols[c.names.indexOf(nm)][i]), hasFactor ? [c.factor.codes[i]] : []));
+    const varRows = [['시간', '관찰 시간', '연속', '', ''], ['사건', '사건 발생(1) 여부', '명목', '0=중도절단, 1=사건', '']].concat(covNames.map(nm => [nm, nm, '연속', '', '']), hasFactor ? [['g', '집단', '명목', '1=A, 2=B, 3=C', '']] : []);
+    const expected = [];
+    c.names.forEach((nm, j) => {
+      expected.push(ex(nm + ': B', T1, j, 'b', c.beta[j]), ex(nm + ': 표준오차', T1, j, 'se', c.se[j]), ex(nm + ': 위험비', T1, j, 'hr', c.hr[j]), ex(nm + ': 위험비 하한', T1, j, 'lo', c.hr_lo[j]));
+    });
+    expected.push(ex('우도비 카이제곱', T2, 0, 'chi2', c.lr), ex('우도비 유의확률', T2, 0, 'p', c.lr_p), ex('점수 카이제곱', T2, 1, 'chi2', c.score), ex('일치도 C', T3, 2, 'value', c.c), ex('−2 로그 부분우도(모형)', T3, 0, 'value', -2 * c.ll));
+    entries.push({
+      id: id, analysis: 'cox', title: 'Cox 비례위험모형: ' + c.name, description: desc + ' — ' + c.n + '사례, 사건 ' + c.events + '건.',
+      header: header, rows: rows, varRows: varRows,
+      request: Object.assign({ analysis: 'cox', time: ['시간'], event: ['사건'], covariates: covNames, options: { eventValue: '1', ties: c.ties, conf: '95' } }, hasFactor ? { factors: ['g'] } : {}),
+      guide: ['분석: Cox 비례위험모형 (생존 회귀) (묶음 생존 분석)', '시간 변수: 시간, 사건 변수: 사건(사건값 1), 독립변수: ' + covNames.join(', ') + (hasFactor ? ', 범주형 독립변수: g' : ''),
+        '옵션: 동점 처리 ' + (c.ties === 'efron' ? 'Efron' : 'Breslow') + ', 신뢰수준 95', '방정식의 변수(B, 표준오차, 위험비와 구간), 전체 모형 검정(우도비·점수), 일치도 C가 기대 결과와 같은지 본다 (statsmodels PHReg, lifelines 기준).'],
+      expected: expected
+    });
+  });
+}
+
+/* ---------- 정규성 검정의 Lilliefors 옵션 ---------- */
+{
+  const lr = REF('lilliefors.json');
+  const picks = [[0, '정규형'], [5, '치우침'], [6, '이봉형']].map(([i, nm]) => ({ c: lr.cases[i], nm: nm }));
+  const maxN = Math.max.apply(null, picks.map(p => p.c.n));
+  const L = 'Lilliefors';
+  entries.push({
+    id: 'normality-lil', analysis: 'normality', title: '정규성 검정: Lilliefors(K-S) 옵션',
+    description: '세 변수(정규형 30명, 치우침 40명, 이봉형 80명)의 정규성. 옵션 "Lilliefors(K-S) 검정도 함께 보기"를 켜면 Shapiro-Wilk, Jarque-Bera 표 아래에 Lilliefors 표가 추가된다. 변수마다 사례 수가 달라 짧은 열은 비어 있다.',
+    header: picks.map(p => p.nm), rows: Array.from({ length: maxN }, (_, r) => picks.map(p => (r < p.c.n ? p.c.values[r] : ''))),
+    varRows: picks.map(p => [p.nm, p.nm + ' 점수', '연속', '', '']),
+    request: { analysis: 'normality', vars: picks.map(p => p.nm), options: { lilliefors: true } },
+    guide: ['분석: 정규성 검정 (Shapiro-Wilk, Jarque-Bera, Lilliefors) (묶음 기초 살펴보기)', '변수: 정규형, 치우침, 이봉형', '옵션: "Lilliefors(K-S) 검정도 함께 보기" 켬',
+      'Lilliefors 표의 N, D 통계량, 유의확률이 기대 결과와 같은지 본다 (정규형은 정규성을 기각하지 않고 치우침·이봉형은 기각한다).'],
+    expected: picks.reduce((acc, p, i) => acc.concat([ex(p.nm + ' N', L, i, 'n', p.c.n), ex(p.nm + ' D', L, i, 'd', p.c.d), ex(p.nm + ' 유의확률', L, i, 'p', p.c.p)]), [])
+  });
+}
 
 /* ---------- 효과크기 (Cohen d, Hedges g): t검정 3종 ---------- */
 const efRef = REF('effect.json');

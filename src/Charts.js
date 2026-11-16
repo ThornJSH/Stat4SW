@@ -1,5 +1,5 @@
 /**
- * 차트: 막대그래프, 히스토그램, 산점도, 상자그림, 선 그래프, 경로도, 나무 그림, IPA 사분면 그림. 외부 라이브러리 없이 SVG를 직접 만든다.
+ * 차트: 막대그래프, 히스토그램, 산점도, 상자그림, 선 그래프, 경로도, 나무 그림, IPA 사분면 그림, 덴드로그램, 배치도(MDS). 외부 라이브러리 없이 SVG를 직접 만든다.
  * 결과 객체의 차트 블록 { type: 'chart', kind, caption, ... } 을 만드는 순수 함수(*Block)와
  * 그것을 SVG 문자열로 바꾸는 renderChartHtml 이 들어 있다. 시트로는 분석 창이 SVG를 PNG 로 바꿔 그림으로 넣는다 (Export.js).
  * 색과 선은 속성으로 직접 지정해 표를 복사할 때처럼 그림도 그대로 복사·저장되게 한다.
@@ -175,6 +175,25 @@ function pathDiagramBlock(caption, spec) {
  */
 function treeChartBlock(caption, nodes) {
   return { type: 'chart', kind: 'tree', caption: caption, nodes: nodes };
+}
+
+/**
+ * 덴드로그램(계층적 군집). leaves: [{ label, size, cluster (군집 번호 0부터, 모르면 null) }], merges: [{ a, b, h }] — 번호는 잎 0..m−1, i번째 병합은 m + i.
+ * cutHeight: 군집을 나눈 높이(점선, 없으면 null), truncated: 사례가 많아 마지막 군집들만 보여 주는지, nTotal: 전체 사례 수.
+ */
+function dendrogramBlock(caption, leaves, merges, cutHeight, xLabel, truncated, nTotal) {
+  return { type: 'chart', kind: 'dendrogram', caption: caption, xLabel: xLabel || '', leaves: leaves, merges: merges, cutHeight: cutHeight === undefined ? null : cutHeight, truncated: !!truncated, nTotal: nTotal || leaves.length };
+}
+
+/**
+ * 배치도(다차원 척도법 등): points = [{ x, y, label (선택), g (집단 번호, 선택) }]. 축 단위를 같게 그린다. 점이 40개 이하이고 label이 있으면 이름을 쓴다.
+ */
+function configChartBlock(caption, points, xLabel, yLabel, groupNames) {
+  var stride = Math.max(1, Math.ceil(points.length / CHART_MAX_POINTS_));
+  return {
+    type: 'chart', kind: 'config', caption: caption, xLabel: xLabel || '', yLabel: yLabel || '', n: points.length,
+    points: points.filter(function (p, i) { return i % stride === 0; }), groupNames: groupNames || null
+  };
 }
 
 /** groups: [{ label, values }] */
@@ -532,6 +551,93 @@ function renderTree_(b) {
     svgText_(16, 18, b.caption, { size: 13, weight: 'bold' }) + body + '</svg>';
 }
 
+function renderDendro_(b) {
+  var m = b.leaves.length, nodes = [], i;
+  for (i = 0; i < m; i++) nodes.push({ h: 0, cl: b.leaves[i].cluster === undefined ? null : b.leaves[i].cluster, kids: null });
+  b.merges.forEach(function (mg) {
+    var A = nodes[mg.a], B = nodes[mg.b];
+    nodes.push({ h: mg.h, cl: A.cl !== null && A.cl === B.cl ? A.cl : null, kids: [mg.a, mg.b] });
+  });
+  var root = nodes.length - 1, order = [];
+  (function walk(id) { if (!nodes[id].kids) { order.push(id); return; } walk(nodes[id].kids[0]); walk(nodes[id].kids[1]); })(root);
+  var rowH = 16, mTop = 38, mBottom = 46, mLeft = 124, mRight = 28, W = 560, H = mTop + mBottom + order.length * rowH;
+  var maxH = Math.max(nodes[root].h, 1e-9);
+  var xt = niceTicks_(0, maxH, 6);
+  var xsc = scale_(0, xt.max, mLeft, W - mRight);
+  var yOf = {};
+  order.forEach(function (id, idx) { yOf[id] = mTop + rowH * idx + rowH / 2; });
+  var pal = CHART_SERIES_COLORS_, body = '';
+  var colorOf = function (nd) { return nd.cl === null ? '#8d8d8d' : pal[nd.cl % pal.length]; };
+  var place = function (id) {
+    var nd = nodes[id];
+    if (!nd.kids) return yOf[id];
+    var ya = place(nd.kids[0]), yb = place(nd.kids[1]);
+    yOf[id] = (ya + yb) / 2;
+    nd.kids.forEach(function (k, idx) {
+      var ch = nodes[k], y = idx === 0 ? ya : yb;
+      body += '<line x1="' + xsc(ch.h).toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + xsc(nd.h).toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + colorOf(ch) + '" stroke-width="1.4"/>';
+    });
+    body += '<line x1="' + xsc(nd.h).toFixed(1) + '" y1="' + ya.toFixed(1) + '" x2="' + xsc(nd.h).toFixed(1) + '" y2="' + yb.toFixed(1) + '" stroke="' + colorOf(nd) + '" stroke-width="1.4"/>';
+    return yOf[id];
+  };
+  place(root);
+  order.forEach(function (id) {
+    var lf = b.leaves[id];
+    body += svgText_(mLeft - 6, yOf[id] + 3.5, lf.label.length > 16 ? lf.label.slice(0, 15) + '…' : lf.label, { size: 10, anchor: 'end', fill: nodes[id].cl === null ? '#202124' : pal[nodes[id].cl % pal.length] });
+  });
+  var axisY = H - mBottom + 6;
+  body += '<line x1="' + mLeft + '" y1="' + axisY + '" x2="' + (W - mRight) + '" y2="' + axisY + '" stroke="' + CHART_AXIS_COLOR_ + '"/>';
+  xt.ticks.forEach(function (tk) {
+    body += '<line x1="' + xsc(tk).toFixed(1) + '" y1="' + axisY + '" x2="' + xsc(tk).toFixed(1) + '" y2="' + (axisY + 4) + '" stroke="' + CHART_AXIS_COLOR_ + '"/>';
+    body += svgText_(xsc(tk), axisY + 16, tickLabel_(tk), { size: 10, anchor: 'middle', fill: CHART_AXIS_COLOR_ });
+  });
+  if (b.xLabel) body += svgText_((mLeft + W - mRight) / 2, H - 8, b.xLabel, { size: 11, anchor: 'middle', fill: CHART_AXIS_COLOR_ });
+  if (b.cutHeight !== null && b.cutHeight !== undefined && b.cutHeight <= xt.max) {
+    var cx = xsc(b.cutHeight);
+    body += '<line x1="' + cx.toFixed(1) + '" y1="' + (mTop - 6) + '" x2="' + cx.toFixed(1) + '" y2="' + axisY + '" stroke="' + CHART_LINE_COLOR_ + '" stroke-dasharray="5 3"/>';
+  }
+  var sub = b.truncated ? '사례 ' + b.nTotal + '건 중 마지막 ' + m + '개 군집만 표시 (괄호 안은 군집의 사례 수)' : '사례 ' + b.nTotal + '건';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img">' +
+    '<title>' + chartEsc_(b.caption) + '</title><rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#ffffff"/>' +
+    svgText_(16, 18, b.caption, { size: 13, weight: 'bold' }) + svgText_(W - mRight, 32, sub, { size: 10, anchor: 'end', fill: CHART_AXIS_COLOR_ }) + body + '</svg>';
+}
+
+function renderConfig_(b) {
+  var W = 460, H = 420, m = { left: 56, right: 20, top: 34, bottom: 52 };
+  var xs = b.points.map(function (p) { return p.x; }), ys = b.points.map(function (p) { return p.y; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  var span = Math.max(x1 - x0, y1 - y0, 1e-9) * 1.08, cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
+  var pw = W - m.left - m.right, ph = H - m.top - m.bottom, side = Math.min(pw, ph);
+  var xsc = scale_(cxm - span / 2, cxm + span / 2, m.left + (pw - side) / 2, m.left + (pw + side) / 2);
+  var ysc = scale_(cym - span / 2, cym + span / 2, m.top + (ph + side) / 2, m.top + (ph - side) / 2);
+  var xt = niceTicks_(cxm - span / 2, cxm + span / 2, 6), yt = niceTicks_(cym - span / 2, cym + span / 2, 6);
+  var body = '', pal = CHART_SERIES_COLORS_;
+  xt.ticks.forEach(function (tk) {
+    if (tk < cxm - span / 2 || tk > cxm + span / 2) return;
+    body += '<line x1="' + xsc(tk).toFixed(1) + '" y1="' + (m.top + (ph - side) / 2) + '" x2="' + xsc(tk).toFixed(1) + '" y2="' + (m.top + (ph + side) / 2) + '" stroke="' + CHART_GRID_COLOR_ + '"/>';
+    body += svgText_(xsc(tk), m.top + (ph + side) / 2 + 14, tickLabel_(tk), { size: 10, anchor: 'middle', fill: CHART_AXIS_COLOR_ });
+  });
+  yt.ticks.forEach(function (tk) {
+    if (tk < cym - span / 2 || tk > cym + span / 2) return;
+    body += '<line x1="' + (m.left + (pw - side) / 2) + '" y1="' + ysc(tk).toFixed(1) + '" x2="' + (m.left + (pw + side) / 2) + '" y2="' + ysc(tk).toFixed(1) + '" stroke="' + CHART_GRID_COLOR_ + '"/>';
+    body += svgText_(m.left + (pw - side) / 2 - 6, ysc(tk) + 3.5, tickLabel_(tk), { size: 10, anchor: 'end', fill: CHART_AXIS_COLOR_ });
+  });
+  if (x0 <= 0 && x1 >= 0) body += '<line x1="' + xsc(0).toFixed(1) + '" y1="' + (m.top + (ph - side) / 2) + '" x2="' + xsc(0).toFixed(1) + '" y2="' + (m.top + (ph + side) / 2) + '" stroke="' + CHART_AXIS_COLOR_ + '" stroke-dasharray="3 3"/>';
+  if (y0 <= 0 && y1 >= 0) body += '<line x1="' + (m.left + (pw - side) / 2) + '" y1="' + ysc(0).toFixed(1) + '" x2="' + (m.left + (pw + side) / 2) + '" y2="' + ysc(0).toFixed(1) + '" stroke="' + CHART_AXIS_COLOR_ + '" stroke-dasharray="3 3"/>';
+  var labeled = b.points.length <= 40 && b.points.some(function (p) { return p.label; });
+  b.points.forEach(function (p) {
+    var col = p.g === undefined || p.g === null ? CHART_POINT_COLOR_ : pal[p.g % pal.length];
+    body += '<circle cx="' + xsc(p.x).toFixed(1) + '" cy="' + ysc(p.y).toFixed(1) + '" r="' + (labeled ? 3.5 : 3) + '" fill="' + col + '" fill-opacity="0.75"/>';
+    if (labeled && p.label) body += svgText_(xsc(p.x) + 5, ysc(p.y) - 4, String(p.label).length > 12 ? String(p.label).slice(0, 11) + '…' : p.label, { size: 9.5, fill: '#202124' });
+  });
+  if (b.xLabel) body += svgText_(m.left + pw / 2, H - 10, b.xLabel, { size: 11, anchor: 'middle', fill: CHART_AXIS_COLOR_ });
+  if (b.yLabel) body += svgText_(14, m.top + ph / 2, b.yLabel, { size: 11, anchor: 'middle', fill: CHART_AXIS_COLOR_, rotate: -90 });
+  var sub = 'N = ' + b.n + (b.points.length < b.n ? ' (점 ' + b.points.length + '개만 표시)' : '') + ', 두 축의 단위는 같다';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img">' +
+    '<title>' + chartEsc_(b.caption) + '</title><rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#ffffff"/>' +
+    svgText_(16, 18, b.caption, { size: 13, weight: 'bold' }) + svgText_(W - m.right, 30, sub, { size: 10, anchor: 'end', fill: CHART_AXIS_COLOR_ }) + body + '</svg>';
+}
+
 /** 차트 블록 → SVG 를 담은 HTML. 데이터가 비어 있으면 안내 문구. */
 function renderChartHtml(block) {
   var svg;
@@ -543,6 +649,8 @@ function renderChartHtml(block) {
     case 'path': svg = block.spec && block.spec.mediators.length ? renderPath_(block) : null; break;
     case 'ipa': svg = block.points && block.points.length ? renderIpa_(block) : null; break;
     case 'tree': svg = block.nodes && block.nodes.length ? renderTree_(block) : null; break;
+    case 'dendrogram': svg = block.leaves && block.leaves.length > 1 ? renderDendro_(block) : null; break;
+    case 'config': svg = block.points && block.points.length ? renderConfig_(block) : null; break;
     case 'box': svg = block.groups.some(function (g) { return g.n > 0; }) ? renderBox_(block) : null; break;
     default: svg = null;
   }
@@ -563,6 +671,8 @@ if (typeof module !== 'undefined') {
     ipaChartBlock: ipaChartBlock,
     pathDiagramBlock: pathDiagramBlock,
     treeChartBlock: treeChartBlock,
+    dendrogramBlock: dendrogramBlock,
+    configChartBlock: configChartBlock,
     renderChartHtml: renderChartHtml,
     CHART_MAX_BARS_: CHART_MAX_BARS_,
     CHART_MAX_PAIRS_: CHART_MAX_PAIRS_

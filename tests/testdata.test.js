@@ -23,6 +23,9 @@ const RUN = {
   distance: require('../src/Stats_Distance.js').runDistance,
   psm: require('../src/Stats_Psm.js').runPsm,
   kmeans: require('../src/Stats_Kmeans.js').runKmeans,
+  hclust: require('../src/Stats_Hclust.js').runHclust,
+  cox: require('../src/Stats_Cox.js').runCox,
+  mds: require('../src/Stats_Mds.js').runMds,
   cart: require('../src/Stats_Cart.js').runCart,
   mcnemar: require('../src/Stats_Mcnemar.js').runMcnemar,
   ttestInd: require('../src/Stats_Compare.js').runTTestIndependent,
@@ -37,7 +40,8 @@ const RUN = {
   icc: require('../src/Stats_Agreement.js').runIcc,
   ologit: require('../src/Stats_Ologit.js').runOrdinalLogit,
   correlation: require('../src/Stats_Relation.js').runCorrelation,
-  km: require('../src/Stats_Survival.js').runKm
+  km: require('../src/Stats_Survival.js').runKm,
+  normality: require('../src/Stats_Assumptions.js').runNormality
 };
 const HEADER = ['변수명', '라벨', '척도', '값 레이블', '결측값 코드'];
 const blank = rows => rows.map(r => r.map(v => (v === null || v === undefined ? '' : v)));

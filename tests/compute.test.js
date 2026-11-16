@@ -279,3 +279,127 @@ test('시트 시뮬레이션: 이미 있는 이름과 숫자가 아닌 변수는
   vm.runInContext('calcApply(__c)', ctx);
   assert.throws(() => vm.runInContext('calcApply(__c)', ctx), /이미 있는 변수 이름/);
 });
+
+/* ========== 구간 나누기·값 바꾸기 (1.6.0) ========== */
+
+const br = JSON.parse(fs.readFileSync(path.join(__dirname, 'reference', 'binrecode.json'), 'utf8'));
+const dsOfValues = (name, vals) => Data.buildDataset([[name]].concat(vals.filter(v => v !== null).map(v => [v])), []);   // 빈 행은 사례로 치지 않는다
+const nonMissing = (vals, exp) => exp.filter((e, i) => vals[i] !== null);
+
+test('구간 나누기: pandas cut·qcut 기준값 — 경계, 닫힘 방향, 등간격, 백분위(같은 값이 많아 경계가 겹치는 경우 포함)', () => {
+  assert.equal(br.bins.length, 8);
+  br.bins.forEach(c => {
+    const bc = K.binCuts(c.values, { method: c.method, k: c.k, edges: c.edges });
+    assert.equal(bc.cuts.length, c.cuts.length, c.name + ' 경계 수');
+    bc.cuts.forEach((v, i) => assert.ok(close(v, c.cuts[i], 1e-12), c.name + ' 경계 ' + v + ' vs ' + c.cuts[i]));
+    const codes = c.values.map(v => K.binCode(v, bc.cuts, c.closed === 'right'));
+    assert.deepEqual(codes, c.expected, c.name);
+    // 계획 단계에서도 같은 값 (값 하나짜리 변수로)
+    const p = K.planCompute_(dsOfValues('x', c.values), { kind: 'bin', vars: ['x'], method: c.method, k: c.k, edges: c.edges ? c.edges.join(', ') : '', closed: c.closed, suffix: '_구간' });
+    assert.deepEqual(p.columns[0].values, nonMissing(c.values, c.expected), c.name + ' (plan)');
+  });
+  const tie = br.bins[7];
+  assert.ok(K.binCuts(tie.values, { method: 'quantile', k: 4 }).warnings.some(w => w.includes('겹쳐 구간이 3개로 줄었습니다')));
+});
+
+test('구간 나누기: 이름표(값 레이블)와 입력 검증', () => {
+  assert.equal(K.binLabels([30, 40, 50], false, true), '1=29 이하, 2=30~39, 3=40~49, 4=50 이상');
+  assert.equal(K.binLabels([30, 40, 50], false, false), '1=30 미만, 2=30 이상 40 미만, 3=40 이상 50 미만, 4=50 이상');
+  assert.equal(K.binLabels([30, 40], true, true), '1=30 이하, 2=30 초과 40 이하, 3=40 초과');
+  assert.equal(K.binLabels([0.5], false, true), '1=0.5 미만, 2=0.5 이상');
+  assert.throws(() => K.binCuts([1, 2], { method: 'edges', edges: '' }), /경계값을 하나 이상/);
+  assert.throws(() => K.binCuts([1, 2], { method: 'edges', edges: '10, 한글' }), /숫자로 입력/);
+  assert.throws(() => K.binCuts([1, 2], { method: 'width', k: 1 }), /2 이상 30 이하/);
+  assert.throws(() => K.binCuts([1, 2], { method: 'width', k: 31 }), /2 이상 30 이하/);
+  assert.throws(() => K.binCuts([3, 3, 3], { method: 'width', k: 3 }), /모든 값이 같아/);
+  assert.throws(() => K.binCuts([1], { method: 'quantile', k: 3 }), /2개 이상/);
+  assert.throws(() => K.binCuts([1, 2], { method: 'x' }), /알 수 없는 구간 나누기/);
+  assert.equal(K.binCuts([], { method: 'edges', edges: [40, 20, 20, 30] }).warnings.length, 1);
+  assert.deepEqual(K.binCuts([], { method: 'edges', edges: '40,20 20;30' }).cuts, [20, 30, 40]);
+  assert.equal(K.binCode(null, [1], false), null);
+  assert.equal(K.binCode('2', [1, 3], false), 2);
+  assert.equal(K.binCode(1, [1, 3], false), 2);                          // 왼쪽 닫힘: 1 이상은 두 번째
+  assert.equal(K.binCode(1, [1, 3], true), 1);                           // 오른쪽 닫힘: 1 이하는 첫 번째
+});
+
+test('planCompute_: 구간 나누기 — 새 열 이름·라벨·척도·값 레이블·구간별 사례 수, 여러 변수에 같은 경계', () => {
+  const p = K.planCompute_(ds(), { kind: 'bin', vars: ['q1', 'q2'], method: 'edges', edges: '2, 4', closed: 'left', suffix: '_구간' });
+  assert.deepEqual(p.columns.map(c => c.name), ['q1_구간', 'q2_구간']);
+  assert.deepEqual(p.columns[0].values, [1, 3, 2, 2, 3]);                  // q1 = 1,5,3,2,4 → <2:1, 2~3:2, ≥4:3
+  assert.equal(p.columns[0].label, '문항1 (구간)');
+  assert.equal(p.columns[0].scale, '서열');
+  assert.equal(p.columns[0].valueLabels, '1=1 이하, 2=2~3, 3=4 이상');
+  assert.equal(p.columns[0].note, '1=1건, 2=2건, 3=2건');
+  assert.deepEqual(p.columns[1].values, [2, 3, null, 2, 3]);                // q2 = 2,4,결측,2,6
+  const custom = K.planCompute_(ds(), { kind: 'bin', vars: ['q1'], method: 'width', k: 2, closed: 'right', suffix: '_b', valueLabels: '1=낮음, 2=높음' });
+  assert.equal(custom.columns[0].valueLabels, '1=낮음, 2=높음');
+  assert.deepEqual(custom.columns[0].values, [1, 2, 1, 1, 2]);              // 1~5 를 3 에서 둘로: ≤3, >3 (오른쪽 닫힘)
+  assert.throws(() => K.planCompute_(ds(), { kind: 'bin', vars: ['g'], method: 'edges', edges: '1', suffix: '_b' }), /숫자가 아닌 값/);
+  assert.throws(() => K.planCompute_(ds(), { kind: 'bin', vars: ['q1'], method: 'edges', edges: '1', suffix: '' }), /접미사/);
+});
+
+test('값 바꾸기: pandas map/where 기준값 — 규칙 순서, 범위, 나머지, 결측, 글자 값', () => {
+  assert.equal(br.recodes.length, 5);
+  br.recodes.forEach(c => {
+    const rules = K.recodeParse(c.rules);
+    const r = K.recodeValues(c.values, rules);
+    assert.deepEqual(r.values, c.expected, c.name);
+    const p = K.planCompute_(dsOfValues('x', c.values), { kind: 'recode', vars: ['x'], rules: c.rules, suffix: '_new' });
+    assert.deepEqual(p.columns[0].values, nonMissing(c.values, c.expected), c.name + ' (plan)');
+  });
+  const first = br.recodes[0];
+  const r0 = K.recodeValues(first.values, K.recodeParse(first.rules));
+  assert.equal(r0.kept, first.values.filter(v => v === 9).length);
+  assert.deepEqual(r0.keptValues, ['9']);
+  const p = K.planCompute_(dsOfValues('x', first.values), { kind: 'recode', vars: ['x'], rules: first.rules, suffix: '_new' });
+  assert.ok(p.warnings.some(w => w.includes('규칙에 없는 값 9')));
+});
+
+test('값 바꾸기: 규칙 읽기와 입력 검증, 척도·값 레이블', () => {
+  assert.deepEqual(json(K.recodeParse('1, 2 = 1\n3 = 결측; 나머지 = 9')), [
+    { conds: [{ num: 1 }, { num: 2 }], to: 1 }, { conds: [{ num: 3 }], to: null }, { conds: [{ rest: true }], to: 9 }]);
+  assert.deepEqual(json(K.recodeParse('-5~-1 = 0\n서울 → 수도권')), [{ conds: [{ lo: -5, hi: -1 }], to: 0 }, { conds: [{ text: '서울' }], to: '수도권' }]);
+  assert.throws(() => K.recodeParse(''), /한 줄 이상/);
+  assert.throws(() => K.recodeParse('1 2 3'), /읽을 수 없습니다/);
+  assert.throws(() => K.recodeParse('= 3'), /읽을 수 없습니다/);
+  assert.throws(() => K.recodeParse('1 ='), /새 값이 없습니다/);
+  assert.throws(() => K.recodeParse('5~1 = 1'), /작은 값이 앞에/);
+  assert.throws(() => K.recodeParse('나머지 = 1\n나머지 = 2'), /한 번만/);
+  const keep = K.planCompute_(ds(), { kind: 'recode', vars: ['q1'], rules: '1, 2 = 1\n3, 4, 5 = 2', suffix: '_g' });
+  assert.deepEqual(keep.columns[0].values, [1, 2, 2, 1, 2]);
+  assert.equal(keep.columns[0].scale, '서열');                              // 원래 척도(서열) 유지
+  assert.equal(keep.columns[0].label, '문항1 (재코딩)');
+  assert.equal(keep.columns[0].note, '1=2건, 2=3건');
+  const named = K.planCompute_(ds(), { kind: 'recode', vars: ['q1'], rules: '1, 2 = 1\n나머지 = 2', suffix: '_g', scale: 'nominal', valueLabels: '1=낮음, 2=높음' });
+  assert.equal(named.columns[0].scale, '명목');
+  assert.equal(named.columns[0].valueLabels, '1=낮음, 2=높음');
+  const text = K.planCompute_(ds(), { kind: 'recode', vars: ['g'], rules: 'a = 1\nb = 2', suffix: '_n', scale: 'nominal' });   // 글자 변수도 바꿀 수 있다
+  assert.deepEqual(text.columns[0].values, [1, 2, 1, 2, 1]);
+  assert.deepEqual([text.columns[0].min, text.columns[0].max, text.columns[0].mean], [1, 2, 1.4]);
+  const same = K.planCompute_(ds(), { kind: 'recode', vars: ['q1'], rules: '9 = 1', suffix: '_g' });
+  assert.ok(same.warnings.some(w => w.includes('바뀐 값이 하나도 없습니다')));
+  assert.throws(() => K.planCompute_(ds(), { kind: 'recode', vars: ['q1'], rules: '1 = 2', suffix: '_g', scale: 'x' }), /알 수 없는 척도/);
+  assert.throws(() => K.planCompute_(ds(), { kind: 'recode', vars: ['q1'], rules: '1 = 2', suffix: '' }), /접미사/);
+});
+
+test('시트 시뮬레이션: 구간 나누기·값 바꾸기는 새 열과 변수정의(값 레이블, 척도)를 쓴다', () => {
+  const { app, data, vars } = calcApp(SIM_DATA(), SIM_VARS());
+  const ctx = loadGasWith({ SpreadsheetApp: app });
+  ctx.__req = { kind: 'bin', vars: ['q1'], method: 'edges', edges: '2, 4', closed: 'left', suffix: '_구간' };
+  const pv = json(vm.runInContext('calcPlan(__req)', ctx));
+  assert.equal(pv.columns[0].note, '1=1건, 2=2건, 3=2건');
+  assert.equal(pv.columns[0].valueLabels, '1=1 이하, 2=2~3, 3=4 이상');
+  const r = json(vm.runInContext('calcApply(__req)', ctx));
+  assert.deepEqual([r.firstColumn, r.added], ['E', ['q1_구간']]);
+  assert.deepEqual(data.rows.slice(1).map(row => row[4]), [1, 3, 2, '', 2, 3]);
+  assert.deepEqual(vars.rows[5], ['q1_구간', '문항1 (구간)', '서열', '1=1 이하, 2=2~3, 3=4 이상', '']);
+  ctx.__req2 = { kind: 'recode', vars: ['g'], rules: 'a = 1\nb = 2', suffix: '_코드', scale: 'nominal', valueLabels: '1=가, 2=나' };
+  const r2 = json(vm.runInContext('calcApply(__req2)', ctx));
+  assert.equal(r2.firstColumn, 'F');
+  assert.deepEqual(data.rows.slice(1).map(row => row[5]), [1, 2, 1, '', 2, 1]);
+  assert.deepEqual(vars.rows[6], ['g_코드', 'g (재코딩)', '명목', '1=가, 2=나', '']);
+  const st = json(vm.runInContext('calcState()', ctx));
+  const g = st.vars.find(v => v.name === 'g');
+  assert.deepEqual(g.distinct.map(d => [d.value, d.n]), [['a', 3], ['b', 2]]);
+  assert.equal(g.distinctCount, 2);
+});

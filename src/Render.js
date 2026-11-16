@@ -81,6 +81,32 @@ function renderResultHtml(result) {
   return html + '</div>';
 }
 
+/**
+ * AI 해석용 평문 결과 (순수 함수): 화면에 보이는 것과 같은 서식의 문자열만 담는다.
+ * 표는 { type: 'table', caption, columns: [머리글], rows: [[문자열]], notes }, 글은 { type: 'text', text }.
+ * 차트는 점이 원자료와 같아서 담지 않는다. 데이터 탭에 저장했다는 안내(▶로 시작)도 담지 않는다.
+ * 여기서 사례 단위 표를 걸러내지는 않는다 (그것은 화면의 buildAiInput_ 가 허용 목록으로 정한다).
+ */
+function plainResult_(result) {
+  var blocks = [];
+  (result.blocks || []).forEach(function (b) {
+    if (b.type === 'table') {
+      blocks.push({
+        type: 'table',
+        caption: b.caption || '',
+        columns: b.columns.map(function (c) { return String(c.label); }),
+        rows: b.rows.map(function (row) {
+          return b.columns.map(function (c) { return formatCell_(row[c.key], row._fmt || c.format); });
+        }),
+        notes: (b.notes || []).map(String)
+      });
+    } else if (b.type === 'text' && String(b.text).charAt(0) !== '▶') {
+      blocks.push({ type: 'text', text: String(b.text) });
+    }
+  });
+  return { analysis: result.analysis || '', title: String(result.title || ''), blocks: blocks, warnings: (result.warnings || []).map(String) };
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { renderResultHtml: renderResultHtml, formatCell_: formatCell_ };
+  module.exports = { renderResultHtml: renderResultHtml, formatCell_: formatCell_, plainResult_: plainResult_ };
 }

@@ -27,15 +27,16 @@ MIT 라이선스 ([LICENSE](LICENSE)). 저작권자 표기와 계산 방법 출�
 | [doc/확인사항.md](doc/확인사항.md) | **점검 절차서**: 기능별 수행 방법·기대 결과·확인 상태(요약표), 릴리스 전 점검 묶음, 알려진 한계, 작업 환경 메모 |
 
 ## 기능
-- 기초: 빈도분석, 기술통계, 정규성(Shapiro-Wilk, Jarque-Bera), 등분산(Levene), 이항 검정(정확 유의확률, Clopper–Pearson·Wilson 신뢰구간)
+- 기초: 빈도분석, 기술통계, 정규성(Shapiro-Wilk, Jarque-Bera, Lilliefors), 등분산(Levene), 이항 검정(정확 유의확률, Clopper–Pearson·Wilson 신뢰구간)
 - 평균 비교: 일표본·독립표본·대응표본 t검정, 일원 분산분석(Welch, 효과크기), 사후검정(Tukey, Games-Howell, Bonferroni, Scheffé, LSD, Šidák, Dunnett), 이원 분산분석(유형 III·II, 상호작용 그림, 단순 주효과)
 - 비모수 검정: Mann-Whitney U, Wilcoxon 부호순위(대응표본·일표본), Kruskal-Wallis(+ Dunn 사후검정)
 - 반복측정 분산분석(Mauchly 구형성, Greenhouse–Geisser·Huynh–Feldt 교정, 쌍별 비교; 집단변수를 넣으면 집단 × 측정 혼합 설계: 단순 효과, 상호작용 그림)
 - Cochran Q 검정(예/아니오 3회 이상 반복측정, 정확 McNemar 쌍별 비교)
 - Friedman 검정(3회 이상 반복측정, Dunn–Bonferroni 사후비교, Kendall W)
 - t검정의 효과크기(Cohen's d, Hedges' g, 비중심 t 정확 신뢰구간)
-- McNemar 검정(정확 유의확률, 오즈비 정확 구간), 분석 선택 도우미(변수로 추천, 질문, 넓게 보기)
+- McNemar 검정(정확 유의확률, 오즈비 정확 구간)과 3범주 이상의 Stuart–Maxwell·Bowker 검정, 분석 선택 도우미(변수로 추천, 질문, 넓게 보기)
 - 의사결정나무(CART): 분류·회귀, 비용복잡도 가지치기와 교차검증, 나무 그림, 변수 중요도
+- 계층적 군집분석(Ward·평균·최장·최단 연결, 덴드로그램, 동류 상관계수)과 다차원 척도법(고전적 MDS, 스트레스-1, 배치도)
 - k-평균 군집분석: k-means++, 군집 수 판단 보조(엘보·실루엣), 군집 번호 저장
 - 성향점수 매칭: 로지스틱 성향점수, 최근접·마할라노비스 매칭(캘리퍼, 1:k, 복원), 균형 진단(SMD), 효과(ATT)
 - 거리·유사도(14가지 측도, 표준화, 근접도 행렬 저장)와 마할라노비스 이상치 점검
@@ -44,6 +45,7 @@ MIT 라이선스 ([LICENSE](LICENSE)). 저작권자 표기와 계산 방법 출�
 - 매개효과: 병렬 다중 매개, 간접효과의 부트스트랩 신뢰구간과 Sobel, 경로도
 - 조절효과: 상호작용 검정(ΔR²), 단순기울기, Johnson-Neyman, 상호작용 그림 (연속·범주형 조절변수)
 - 신뢰도: 크론바흐 α (문항-전체 통계량, 문항 제외 시 α, Feldt 신뢰구간)
+- Cox 비례위험모형(Efron·Breslow, 위험비와 신뢰구간, 우도비·점수 검정, 일치도 C, 범주형 더미)
 - Kaplan–Meier 생존분석(중도절단, 생존율·신뢰구간, 중앙값, log-rank·Breslow·Tarone–Ware, 쌍별 비교)
 - 검정력·표본 크기 계산(t검정, 분산분석, 상관, 두 비율, 회귀; 데이터 불필요, 탈락 감안 모집 인원)
 - IPA 중요도–수행도 분석(4사분면 그림, 기준선 방식·이동·직접 지정, 격차 검정)

@@ -13,7 +13,7 @@ function loadHelpers() {
   const b = html.indexOf('/* ---------- /화면 도우미 ---------- */');
   assert.ok(a >= 0 && b > a, '화면 도우미 구간을 찾지 못함');
   const ctx = vm.createContext({});
-  vm.runInContext(html.slice(a, b) + '\nthis.out = { friendlyError: friendlyError, matchVar: matchVar, START: START_GUIDE_HTML, NEWWORK: NEW_WORK_GUIDE_HTML };', ctx);
+  vm.runInContext(html.slice(a, b) + '\nthis.out = { friendlyError: friendlyError, matchVar: matchVar, START: START_GUIDE_HTML, NEWWORK: NEW_WORK_GUIDE_HTML, dialogSizeFor: dialogSizeFor, NORMAL: DIALOG_NORMAL_ };', ctx);
   return ctx.out;
 }
 const H = loadHelpers();
@@ -34,6 +34,8 @@ test('friendlyError: 구글이 영어로 돌려주는 오류를 한글 안내로
     assert.match(H.friendlyError(raw), re);
   });
   assert.equal(H.friendlyError(new Error('집단변수는 하나만 선택하세요.')), '집단변수는 하나만 선택하세요.');   // 사용자가 고칠 수 있는 한글 오류는 그대로
+  const aiMsg = '사용 한도에 걸렸습니다 (429). 잠시 뒤에 다시 시도하세요. (구글의 안내: Quota exceeded)';
+  assert.equal(H.friendlyError(new Error(aiMsg)), aiMsg);     // 한글 문구 속에 영어 원문이 있어도 그대로
   assert.equal(H.friendlyError(null), '');
   assert.equal(H.friendlyError(undefined), '');
   assert.equal(H.friendlyError({}), '[object Object]');
@@ -72,4 +74,27 @@ test('옵션 기억: 결과 자동 저장 설정(ui)은 저장·복원 대상이
   const S = require('../src/Safety.js');
   assert.deepEqual(S.sanitizeSavedOptions_({ ui: { autoExport: true }, anova: { tukey: true } }), { ui: { autoExport: true }, anova: { tukey: true } });
   assert.deepEqual(S.sanitizeSavedOptions_({ ui: { autoExport: { x: 1 } } }), { ui: {} });
+});
+
+test('dialogSizeFor: 보통 크기는 분석 창을 여는 Menu.js 와 같고, 크게는 화면에서 여백을 뺀 크기(보통보다 작아지지 않음, 상한 있음)', () => {
+  const menu = read('src/Menu.js');
+  const m = /createTemplateFromFile\('index'\)[\s\S]{0,200}?\.setWidth\((\d+)\)\s*\.setHeight\((\d+)\)/.exec(menu);
+  assert.ok(m, 'Menu.js 의 분석 창 크기를 찾지 못함');
+  assert.deepEqual([H.NORMAL.width, H.NORMAL.height], [Number(m[1]), Number(m[2])], '보통 크기가 Menu.js 와 다르다');
+  assert.deepEqual(JSON.parse(JSON.stringify(H.dialogSizeFor(false, 1920, 1080))), { width: 1100, height: 700 });
+  assert.deepEqual(JSON.parse(JSON.stringify(H.dialogSizeFor(true, 1920, 1080))), { width: 1880, height: 910 });
+  assert.deepEqual(JSON.parse(JSON.stringify(H.dialogSizeFor(true, 1366, 768))), { width: 1326, height: 700 });          // 작은 화면: 높이는 보통 크기 아래로 줄이지 않는다
+  assert.deepEqual(JSON.parse(JSON.stringify(H.dialogSizeFor(true, 1000, 600))), { width: 1100, height: 700 });
+  assert.deepEqual(JSON.parse(JSON.stringify(H.dialogSizeFor(true, 5120, 2880))), { width: 2600, height: 1600 });         // 큰 화면: 상한
+});
+
+test('분석 창 상단 막대: index.html 에 막대와 단추가 있고 숨겨져 시작하며, google.script.host 가 없으면(데스크톱) 켜지지 않는다', () => {
+  const html = read('src/index.html'), client = read('src/client.html'), style = read('src/style.html');
+  assert.ok(/<div id="winBar" class="winbar" hidden>/.test(html) && html.includes('id="winToggle"') && html.indexOf('id="winBar"') < html.indexOf('class="layout"'));
+  assert.ok(style.includes('.winbar') && style.includes('body.has-winbar .layout'));
+  assert.ok(/html, body \{ background: #fff; \}/.test(style) && /:fullscreen[^{]*\{ background: #fff/.test(style) && /::backdrop \{ background: #fff; \}/.test(style), '전체 화면에서 바탕이 검게 나오지 않게 바탕색을 정해야 한다');
+  assert.ok(client.includes("typeof host.setWidth !== 'function'") && client.includes("classList.add('has-winbar')"));
+  assert.ok(html.includes('id="winHint"'));
+  // 브라우저 전체 화면 시도: 허용 여부를 확인하고, 거부되면 큰 창으로 두고 이유를 막대에 적는다. 끝나면(Esc) 원래 크기로
+  assert.ok(client.includes('requestFullscreen') && client.includes('document.fullscreenEnabled === false') && client.includes("addEventListener('fullscreenchange'") && client.includes('브라우저 전체 화면은 거부됨'));
 });

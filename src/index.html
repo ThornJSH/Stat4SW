@@ -6,6 +6,10 @@
   <?!= include('style') ?>
 </head>
 <body>
+  <div id="winBar" class="winbar" hidden>
+    <span id="winHint" class="muted">분석 창이 작으면 크게 늘려 보세요</span>
+    <button id="winToggle" type="button" title="창을 화면에 가득 차게 키웁니다 (브라우저가 허용하면 전체 화면까지). 다시 누르거나 Esc를 누르면 원래 크기로 돌아갑니다">전체 화면</button>
+  </div>
   <div class="layout">
     <aside class="col pane-vars">
       <div class="head">
@@ -43,10 +47,13 @@
         </span>
       </div>
       <div id="exportStatus" class="muted" role="status" aria-live="polite"></div>
+      <div id="termHint" class="muted" hidden>표의 숫자나 용어를 누르면 쉬운 설명이 나옵니다.</div>
       <p id="empty" class="muted">분석을 실행하면 결과가 여기에 쌓입니다. 창을 닫으면 결과는 사라집니다.</p>
       <div id="output"></div>
     </main>
   </div>
+  <div id="aiPanel" class="ai-overlay" hidden></div>
+  <div id="termPop" class="term-pop" hidden role="dialog" aria-label="값 설명"></div>
   <script>var STAT4SW_MODE_BOOT = <?!= modeBootJson_() ?>;</script>
   <?!= include('client') ?>
 </body>

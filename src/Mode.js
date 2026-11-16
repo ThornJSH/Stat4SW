@@ -18,7 +18,7 @@ var BASIC_ANALYSES_ = [
 var ADVANCED_ANALYSES_ = [
   'wilcoxonOne', 'friedman', 'cochran', 'anova2', 'rmanova',
   'hierarchical', 'logistic', 'ologit', 'moderation', 'mediation',
-  'cart', 'efa', 'kappa', 'icc', 'kmeans', 'distance', 'psm', 'km', 'power'
+  'cart', 'efa', 'kappa', 'icc', 'kmeans', 'hclust', 'mds', 'distance', 'psm', 'km', 'cox', 'power'
 ];
 
 var ADVANCED_MODE_KEY_ = 'stat4sw.advanced';

@@ -58,7 +58,7 @@ function advBuildTree_() {
   var paired2 = advAsk_('측정한 결과는 어떤 종류인가요?', [
     advChoice_(KIND_NUM, advLeaf_(advRec_('ttestPaired', '같은 사람의 사전·사후 평균이 달라졌는지 본다.', true), [advAlt_('wilcoxonPaired', '정규분포가 아니거나 표본이 작을 때 순위로 비교한다.'), advAlt_('rmanova', '실험군·대조군처럼 집단이 있어 집단에 따라 변화가 다른지 보려면 반복측정 분산분석의 "집단변수" 칸에 집단을 넣는다 (집단 × 측정 혼합 설계).')], [])),
     advChoice_(KIND_ORD, advLeaf_(advRec_('wilcoxonPaired', '순서만 의미 있는 점수의 사전·사후 변화를 순위로 본다.'), [advAlt_('ttestPaired', '여러 문항의 합계·평균 점수라면 평균 비교도 가능하다.')], [ordNote])),
-    advChoice_(KIND_NOM, advLeaf_(advRec_('mcnemar', '같은 사람의 사전·사후 예/아니오 변화(예: 취업 여부)가 달라졌는지, 바뀐 쌍만으로 본다.'), [advAlt_('crosstab', '전·후 응답이 어떻게 겹치는지 교차표로만 볼 수도 있다 (변화의 유의성은 McNemar가 맞다).')], ['전·후 두 변수를 각각 한 열로 두고, 두 변수의 값이 합쳐서 2가지(0/1, 아니오/예)여야 합니다.']))
+    advChoice_(KIND_NOM, advLeaf_(advRec_('mcnemar', '같은 사람의 사전·사후 예/아니오 변화(예: 취업 여부)가 달라졌는지, 바뀐 쌍만으로 본다.'), [advAlt_('crosstab', '전·후 응답이 어떻게 겹치는지 교차표로만 볼 수도 있다 (변화의 유의성은 McNemar가 맞다).')], ['전·후 두 변수를 각각 한 열로 두세요. 두 변수의 값이 합쳐서 2가지(0/1, 아니오/예)면 McNemar 검정, 3가지 이상이면 같은 분석 창에서 Stuart–Maxwell 검정으로 자동 전환됩니다.']))
   ]);
   var paired = advAsk_('같은 사람을 몇 번 측정했나요?', [advChoice_('2번 (사전·사후)', paired2), advChoice_('3번 이상 (사전·중간·사후 등)', paired3)]);
 
@@ -95,7 +95,9 @@ function advBuildTree_() {
   ]);
 
   var cluster = advAsk_('무엇을 하고 싶나요?', [
-    advChoice_('비슷한 사례끼리 몇 개의 집단으로 묶고 싶다', advLeaf_(advRec_('kmeans', '숫자 변수로 사례를 정해 둔 개수의 군집으로 묶는다.'), [], ['결과의 군집 번호를 저장해 집단 비교에 이어 쓸 수 있습니다.'])),
+    advChoice_('비슷한 사례끼리 몇 개의 집단으로 묶고 싶다', advLeaf_(advRec_('kmeans', '숫자 변수로 사례를 정해 둔 개수의 군집으로 묶는다.'), [advAlt_('hclust', '사례가 2,000건 이하이고 군집 수를 아직 모르면 덴드로그램으로 합쳐지는 과정을 보고 정한다.')], ['결과의 군집 번호를 저장해 집단 비교에 이어 쓸 수 있습니다.'])),
+    advChoice_('사례들이 서로 어떻게 합쳐지는지 계통도(덴드로그램)로 보고 싶다', advLeaf_(advRec_('hclust', '가까운 사례부터 차례로 합쳐 나가는 과정을 덴드로그램으로 보고 군집 수를 정한다.'), [advAlt_('kmeans', '군집 수를 정해 두었고 사례가 많으면 k-평균이 빠르다.')], ['변수는 단위가 다르면 표준화(z점수)하세요. 사례는 2,000건까지입니다.'])),
+    advChoice_('사례 사이의 비슷한 정도를 지도(그림)로 보고 싶다', advLeaf_(advRec_('mds', '사례 사이의 거리를 2차원 배치도로 나타내 가까운 사례가 가깝게 보이게 한다.'), [advAlt_('distance', '거리 값 자체를 표로 보고 싶으면 거리·유사도 행렬을 만든다.')], ['스트레스-1이 작을수록 배치도가 원래 거리를 잘 나타냅니다. 사례는 500건까지입니다.'])),
     advChoice_('사례(또는 변수) 사이가 얼마나 다른지 재고 싶다', advLeaf_(advRec_('distance', '유클리드, 코사인, 상관 등의 거리·유사도 행렬을 만든다.'), [], [])),
     advChoice_('이상한 사례(다변량 이상치)를 찾고 싶다', advLeaf_(advRec_('distance', '옵션 "마할라노비스 이상치 점검"으로 변수 조합이 이상한 사례를 찾는다.'), [], []))
   ]);
@@ -116,6 +118,7 @@ function advBuildTree_() {
     advChoice_('여러 문항이 몇 개의 묶음(요인)으로 나뉘는지 알고 싶다', advLeaf_(advRec_('efa', '문항 사이의 상관 구조에서 몇 개의 요인이 있는지, 각 문항이 어느 요인에 속하는지 찾는다.'), [advAlt_('reliability', '이미 묶음이 정해져 있다면 묶음별로 문항 일관성(크론바흐 α)을 확인한다.')], ['사례 수는 문항 수의 5배 이상(100건 이상이면 좋음)이어야 안정적입니다.', '요인을 찾은 뒤 묶음별로 신뢰도 분석을 이어서 하세요.'])),
     advChoice_('두 사람(또는 두 번)의 평가가 얼마나 일치하는지 알고 싶다 (평가자 간 일치도, 검사-재검사)', agreement),
     advChoice_('사건(사망·재발·이탈 등)이 일어날 때까지의 시간을 보고 싶다 (생존분석, 중도절단 있음)', advLeaf_(advRec_('km', '사건까지의 시간을 중도절단을 반영해 생존곡선으로 나타내고, 집단변수를 넣으면 log-rank 검정으로 집단 사이를 비교한다.'), [advAlt_('ttestInd', '중도절단이 없고 모두 사건을 겪었다면 시간의 평균을 비교할 수도 있지만 분포가 치우치기 쉽다.')], ['시간 변수와 사건 변수(사건 여부)가 필요합니다. 사건이 일어나지 않고 관찰이 끝난 사례는 사건 변수에서 사건값이 아닌 값으로 두세요(중도절단).', '위험이 시간에 따라 비례한다는 가정(비례위험)이 있어 곡선이 교차하면 log-rank 결과를 조심해서 보세요.'])),
+    advChoice_('사건이 일어날 때까지의 시간에 무엇이 영향을 주는지 알고 싶다 (Cox 회귀, 위험비)', advLeaf_(advRec_('cox', '시간 변수와 사건 변수에 독립변수를 넣어 각 변수가 사건 위험을 몇 배로 만드는지(위험비) 본다. 중도절단을 반영한다.'), [advAlt_('km', '독립변수가 집단 하나뿐이면 Kaplan–Meier 생존곡선과 log-rank 검정으로도 비교할 수 있다.')], ['사건 수가 독립변수 하나당 10건 이상은 되어야 합니다. 위험비가 시간에 따라 일정하다는 가정(비례위험)을 Kaplan–Meier 곡선이 교차하지 않는지로 확인하세요.'])),
     advChoice_('서비스·프로그램에서 무엇을 먼저 개선할지 알고 싶다 (문항별 중요도와 만족도 비교)', advLeaf_(advRec_('ipa', '문항마다 중요도 평균과 수행도(만족도) 평균을 기준선으로 4사분면에 나눠 집중 개선, 현상 유지, 낮은 우선순위, 과잉 투자 문항을 찾는다.'), [advAlt_('ttestPaired', '한 문항의 중요도와 만족도가 다른지만 보려면 대응표본 t검정을 쓴다.')], ['중요도 문항들과 수행도(만족도) 문항들을 같은 개수, 같은 순서로 짝지어 보내세요.', '기준선 방식과 이동량은 결과를 바꾸므로 보고서에 어떤 기준선을 썼는지 적으세요.'])),
     advChoice_('연구를 시작하기 전에 몇 명이 필요한지, 정해진 인원의 검정력을 알고 싶다 (표본 크기, 검정력)', advLeaf_(advRec_('power', '검정 종류와 예상 효과크기를 넣으면 필요한 표본 크기, 검정력, 탐지 가능한 효과크기를 구한다 (데이터 불필요).'), [], ['효과크기는 선행연구의 값이나 의미 있다고 볼 최소한의 차이로 정하세요. 모르면 비워 두면 중간 효과로 계산합니다.', '탈락이 예상되면 세부 옵션의 예상 탈락률을 넣으면 모집 인원이 나옵니다.'])),
     advChoice_('사례를 묶거나 이상한 사례·거리를 보고 싶다', cluster),
@@ -129,7 +132,7 @@ var ADVISOR_TREE_ = advBuildTree_();
 var ADVISOR_LABELS_ = {
   frequencies: '빈도분석',
   descriptives: '기술통계',
-  normality: '정규성 검정 (Shapiro-Wilk, Jarque-Bera)',
+  normality: '정규성 검정 (Shapiro-Wilk, Jarque-Bera, Lilliefors)',
   levene: '등분산 검정 (Levene)',
   ttest1: '일표본 t검정',
   ttestInd: '독립표본 t검정',
@@ -139,7 +142,7 @@ var ADVISOR_LABELS_ = {
   mannWhitney: 'Mann-Whitney U 검정 (비모수, 2집단)',
   wilcoxonPaired: 'Wilcoxon 부호순위 검정 (비모수, 대응표본)',
   wilcoxonOne: 'Wilcoxon 부호순위 검정 (비모수, 일표본)',
-  mcnemar: 'McNemar 검정 (비모수, 전·후 예/아니오)',
+  mcnemar: 'McNemar·Stuart–Maxwell 검정 (비모수, 전·후 범주 변화)',
   friedman: 'Friedman 검정 (비모수, 3회 이상 반복측정)',
   rmanova: '반복측정 분산분석 (집단변수는 선택)',
   kruskalWallis: 'Kruskal-Wallis 검정 (비모수, 3집단 이상)',
@@ -155,11 +158,14 @@ var ADVISOR_LABELS_ = {
   distance: '거리·유사도 (마할라노비스 이상치)',
   cart: '의사결정나무 (CART)',
   kmeans: 'k-평균 군집분석',
+  hclust: '계층적 군집분석 (덴드로그램)',
+  mds: '다차원 척도법 (MDS, 사례 배치도)',
   psm: '성향점수 매칭 (처치 효과 추정)',
   regression: '선형 회귀',
   ologit: '서열 로지스틱 회귀 (비례오즈)',
   power: '검정력·표본 크기 계산',
   km: 'Kaplan–Meier 생존분석 (log-rank)',
+  cox: 'Cox 비례위험모형 (생존 회귀)',
   binom: '이항 검정 (성공 비율 검정)',
   cochran: 'Cochran Q 검정 (예/아니오, 3회 이상 반복측정)',
   ipa: 'IPA 중요도–수행도 분석',
@@ -247,6 +253,7 @@ function adviseFromItems_(items) {
     if (a.scale === 'nominal' && b.scale === 'nominal') {
       var alts = [];
       if (a.groups === 2 && b.groups === 2) alts.push({ key: 'mcnemar', why: '같은 사람의 사전·사후 예/아니오 측정이라면 변화가 있었는지 McNemar 검정으로 본다.', roles: { first: [a.name], second: [b.name] } });
+      else if (a.groups >= 3 && b.groups >= 3) alts.push({ key: 'mcnemar', why: '같은 사람의 사전·사후 범주 측정이라면 분포가 달라졌는지 Stuart–Maxwell 검정(McNemar의 3범주 이상 확장)으로 본다. 두 변수의 범주가 같아야 한다.', roles: { first: [a.name], second: [b.name] } });
       return { key: 'crosstab', roles: { rowvar: [a.name], colvar: [b.name] }, why: '두 범주형 변수가 관련 있는지 교차표와 카이제곱으로 본다.', alt: alts, notes: [] };
     }
     if (isNum(a) && isNum(b)) {

@@ -5,6 +5,7 @@ Thumbs.db
 tests/ui/preview.html
 tests/ui/preview_varedit.html
 tests/ui/preview_compute.html
+tests/ui/preview_aisettings.html
 commit_message.txt
 backup_gs/
 backup_gas.bat

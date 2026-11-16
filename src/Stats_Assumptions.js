@@ -1,5 +1,5 @@
 /**
- * 분석 가정 검정: 정규성(Shapiro-Wilk, Jarque-Bera), 등분산(Levene). 순수 함수: (dataset, request) → 결과 객체.
+ * 분석 가정 검정: 정규성(Shapiro-Wilk, Jarque-Bera, 선택으로 Lilliefors), 등분산(Levene). 순수 함수: (dataset, request) → 결과 객체.
  * p값은 Distributions.js(χ², F)로 계산한다.
  */
 
@@ -9,12 +9,17 @@ function assumeDeps_() {
     var data = require('./Data.js');
     var dist = require('./Distributions.js');
     var desc = require('./Stats_Descriptive.js');
+    var lt = require('./LillieforsTable.js');
     return {
       getVars: data.getVars, splitGroups: data.splitGroups, pchisq: dist.pchisq, pf: dist.pf, pnorm: dist.pnorm, qnorm: dist.qnorm,
-      centralSums: desc.centralSums, describeColumn: desc.describeColumn
+      centralSums: desc.centralSums, describeColumn: desc.describeColumn,
+      lilTable: { sizes: lt.LILLIEFORS_SIZES_, alphas: lt.LILLIEFORS_ALPHAS_, cv: lt.LILLIEFORS_CV_, asympB: lt.LILLIEFORS_ASYMP_B_, asympC: lt.LILLIEFORS_ASYMP_C_ }
     };
   }
-  return { getVars: getVars, splitGroups: splitGroups, pchisq: pchisq, pf: pf, pnorm: pnorm, qnorm: qnorm, centralSums: centralSums, describeColumn: describeColumn };
+  return {
+    getVars: getVars, splitGroups: splitGroups, pchisq: pchisq, pf: pf, pnorm: pnorm, qnorm: qnorm, centralSums: centralSums, describeColumn: describeColumn,
+    lilTable: { sizes: LILLIEFORS_SIZES_, alphas: LILLIEFORS_ALPHAS_, cv: LILLIEFORS_CV_, asympB: LILLIEFORS_ASYMP_B_, asympC: LILLIEFORS_ASYMP_C_ }
+  };
 }
 
 /* ---------- Jarque-Bera ---------- */
@@ -136,12 +141,68 @@ function shapiroWilk(values) {
   return r;
 }
 
+/* ---------- Lilliefors (평균·표준편차를 추정한 K-S) ---------- */
+
+/** 표본 크기 n에 대한 임계값(오름차순, LILLIEFORS_ALPHAS_와 같은 순서): 1600 이하는 표본 크기 사이 선형 보간, 초과는 점근식 */
+function lillieforsCritical_(n) {
+  var t = assumeDeps_().lilTable, S = t.sizes, i, k, out = [];
+  if (n > S[S.length - 1]) {
+    var ln = Math.log(n);
+    for (i = 0; i < t.asympB.length; i++) out.push(Math.exp(t.asympB[i] + t.asympC[0] * ln + t.asympC[1] * ln * ln));
+    return out;
+  }
+  for (k = 0; k < S.length - 2 && n > S[k + 1]; k++);
+  var w = (n - S[k]) / (S[k + 1] - S[k]);
+  for (i = 0; i < t.alphas.length; i++) out.push(t.cv[k][i] + w * (t.cv[k + 1][i] - t.cv[k][i]));
+  return out;
+}
+
+/**
+ * Lilliefors 검정의 유의확률. 표의 임계값 사이를 선형 보간한다(statsmodels `lilliefors(..., pvalmethod='table')`와 같다).
+ * 표의 아래쪽 끝(p ≥ .99)은 .99로, 위쪽 끝(p ≤ .001)은 Dallal–Wilkinson(1986) 근사식으로 .001 이하를 구한다.
+ */
+function lillieforsP_(dmax, n) {
+  var t = assumeDeps_().lilTable, cv = lillieforsCritical_(n), a = t.alphas, last = cv.length - 1, j;
+  if (dmax <= cv[0]) return a[0];
+  if (dmax >= cv[last]) {
+    var dd = dmax, nn = n;
+    if (nn > 100) { dd *= Math.pow(nn / 100, 0.49); nn = 100; }
+    var p = Math.exp(-7.01256 * dd * dd * (nn + 2.78019) + 2.99587 * dd * Math.sqrt(nn + 2.78019) - 0.122119 + 0.974598 / Math.sqrt(nn) + 1.67997 / nn);
+    return Math.min(a[last], p);
+  }
+  for (j = 0; j < last - 1 && dmax > cv[j + 1]; j++);
+  return a[j] + (a[j + 1] - a[j]) * (dmax - cv[j]) / (cv[j + 1] - cv[j]);
+}
+
+/**
+ * Lilliefors 검정: z = (x − 평균)/표준편차(n−1), D = 경험분포와 표준정규분포 누적분포의 최대 차이.
+ * n < 4 이거나 모든 값이 같으면 d, p는 null.
+ */
+function lillieforsTest(values) {
+  var dep = assumeDeps_();
+  var n = values.length, r = { n: n, d: null, p: null };
+  if (n < 4) return r;
+  var cs = dep.centralSums(values);
+  if (!(cs.c2 > 0)) return r;
+  var sd = Math.sqrt(cs.c2 / (n - 1));
+  var z = values.map(function (x) { return (x - cs.mean) / sd; }).sort(function (p, q) { return p - q; });
+  var dmax = 0, i;
+  for (i = 0; i < n; i++) {
+    var f = dep.pnorm(z[i], true);
+    dmax = Math.max(dmax, (i + 1) / n - f, f - i / n);
+  }
+  r.d = dmax;
+  r.p = lillieforsP_(dmax, n);
+  return r;
+}
+
 function runNormality(dataset, request) {
   var d = assumeDeps_();
   var vars = d.getVars(dataset, request.vars, { numeric: true });
   var warnings = [];
+  var wantLil = !!(request.options && request.options.lilliefors);
 
-  var swRows = [];
+  var swRows = [], lilRows = [];
   var rows = vars.map(function (v) {
     var values = dataset.data[v.name].filter(function (x) { return x !== null; });
     var r = jarqueBera(values);
@@ -152,6 +213,11 @@ function runNormality(dataset, request) {
       warnings.push('"' + name + '": 사례가 ' + SW_MAX_N_ + '개를 넘어 Shapiro-Wilk 검정은 계산하지 않았습니다. Jarque-Bera 결과를 보세요.');
     }
     swRows.push({ name: name, n: sw.n, w: sw.w, df: sw.w === null ? null : sw.n, p: sw.p });
+    if (wantLil) {
+      var lf = lillieforsTest(values);
+      if (lf.d === null) warnings.push('"' + name + '": Lilliefors 검정은 유효한 값이 4개 이상이고 값이 서로 달라야 계산할 수 있습니다.');
+      lilRows.push({ name: name, n: lf.n, d: lf.d, p: lf.p });
+    }
     return { name: name, n: r.n, g1: r.g1, g2: r.g2, jb: r.jb, df: r.jb === null ? null : r.df, p: r.p };
   });
 
@@ -196,7 +262,21 @@ function runNormality(dataset, request) {
         'JB는 모집단식 왜도·첨도(g1, g2)를 쓰므로 기술통계의 표본 보정 값(G1, G2)과 조금 다르다.',
         '점근 근사(χ², 자유도 2)라서 표본이 작을 때(대략 30 미만)는 p값이 부정확하다.'
       ]
-    }].concat(verdicts),
+    }].concat(wantLil ? [{
+      type: 'table',
+      caption: 'Lilliefors (Kolmogorov–Smirnov) 검정',
+      columns: [
+        { key: 'name', label: '변수' },
+        { key: 'n', label: 'N', format: { type: 'int' } },
+        { key: 'd', label: 'D 통계량', format: { type: 'fixed', digits: 3 } },
+        { key: 'p', label: '유의확률', format: { type: 'pvalue' } }
+      ],
+      rows: lilRows,
+      notes: [
+        '귀무가설: 변수가 정규분포를 따른다. 평균과 표준편차를 표본에서 추정한 K-S 검정(Lilliefors, 1967)으로, D는 표본의 누적분포와 정규 누적분포의 최대 차이다. 보통의 K-S 검정에 추정한 평균·표준편차를 그대로 쓰면 p값이 지나치게 커지므로 이 보정판을 써야 한다.',
+        '유의확률은 모의실험 표(statsmodels, 표본 크기 4 이상)를 보간한 값이다. .99를 넘으면 .990으로 표시한다. 일반적으로 Shapiro-Wilk가 이 검정보다 검정력이 높다.'
+      ]
+    }] : []).concat(verdicts),
     warnings: warnings
   };
 }
@@ -540,6 +620,7 @@ if (typeof module !== 'undefined') {
     advCorrelation_: advCorrelation_, advNormalityParagraphs_: advNormalityParagraphs_, advLeveneParagraphs_: advLeveneParagraphs_,
     jarqueBera: jarqueBera,
     shapiroWilk: shapiroWilk,
+    lillieforsTest: lillieforsTest,
     leveneTest: leveneTest,
     runNormality: runNormality,
     runLevene: runLevene

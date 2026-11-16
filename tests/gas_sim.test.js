@@ -72,7 +72,7 @@ function makeEnv(overrides) {
     },
     Buffer,
     Session: { getScriptTimeZone: () => 'Asia/Seoul' },
-    PropertiesService: { getUserProperties: () => ({ getProperty: (k) => (k in log.props ? log.props[k] : null), setProperty: (k, v) => { log.props[k] = v; } }) }
+    PropertiesService: { getUserProperties: () => ({ getProperty: (k) => (k in log.props ? log.props[k] : null), setProperty: (k, v) => { log.props[k] = v; }, deleteProperty: (k) => { delete log.props[k]; } }) }
   };
   Object.assign(env, overrides || {});
   return { env, log };
@@ -113,12 +113,15 @@ const REQUESTS = {
   rmanova: { analysis: 'rmanova', vars: ['연령', '점수', '만족도'], options: { posthoc: true, plot: true } },
   friedman: { analysis: 'friedman', vars: ['연령', '점수', '만족도'], options: { posthoc: true, effect: true, boxplot: true } },
   kmeans: { analysis: 'kmeans', vars: ['연령', '점수', '만족도'], options: { k: '3', standardize: 'z', elbow: true, starts: '3', seed: '7' } },
+  hclust: { analysis: 'hclust', vars: ['연령', '점수', '만족도'], options: { method: 'ward', k: '3', standardize: 'z', dendrogram: true, save: false } },
+  mds: { analysis: 'mds', vars: ['연령', '점수', '만족도'], options: { dims: '2', standardize: 'z', save: false } },
   psm: { analysis: 'psm', treatment: ['성별'], covariates: ['연령', '점수'], factors: ['집단'], outcome: ['만족도'], options: { method: 'ps', caliper: '0.5', ratio: '1', replace: false, conf: '95' } },
   mediation: { analysis: 'mediation', dependent: ['점수'], independent: ['연령'], mediators: ['만족도'], covariates: [], options: { boot: '500', seed: '7', sobel: true, diagram: true, conf: '95' } },
   logistic: { analysis: 'logistic', dependent: ['성별'], covariates: ['연령', '점수'], factors: ['집단'], options: { hl: true, roc: true, cutoff: '0.5', conf: '95' } },
   anova2: { analysis: 'anova2', dependent: ['점수'], factor1: ['성별'], factor2: ['집단'], options: { ss: 'III', levene: true, plot: true, simple: true, posthoc: 'tukey', emmeans: true, conf: '95' } },
   cochran: { analysis: 'cochran', vars: ['성별', '집단', '만족도'], options: { success: '1', posthoc: true, plot: true } },
   binom: { analysis: 'binom', vars: ['성별', '집단'], options: { success: '1', p0: '0.5', tails: 'two', conf: '95' } },
+  cox: { analysis: 'cox', time: ['연령'], event: ['성별'], covariates: ['점수', '만족도'], factors: ['집단'], options: { eventValue: '1', ties: 'efron', save: false, conf: '95' } },
   km: { analysis: 'km', time: ['연령'], event: ['성별'], group: ['집단'], options: { eventValue: '1', times: '', tests: true, pairs: true, plot: true, table: true, conf: '95' } },
   power: { analysis: 'power', options: { test: 'ttest2', solve: 'n', effect: '0.5', alpha: '0.05', power: '0.8', n: '', k: '3', u: '3', p1: '', p2: '', tails: 'two', ratio: '1', dropout: '10' } },
   ologit: { analysis: 'ologit', dependent: ['집단'], covariates: ['연령', '점수'], factors: ['성별'], options: { parallel: true, classify: true, save: false, conf: '95' } },
@@ -154,6 +157,7 @@ for (const reverse of [false, true]) {
     assert.deepEqual(JSON.parse(JSON.stringify(info.vars.map(v => v.name))), ['성별', '집단', '연령', '점수', '만족도']);   // vm 컨텍스트의 배열은 다른 realm 이라 JSON 으로 정규화한다
     ctx.__req = REQUESTS.anova;
     const res = call(ctx, 'runAnalysis(__req)');
+    assert.ok(res.plain && res.plain.blocks.some(b => b.type === 'table') && res.plain.blocks.every(b => b.type !== 'chart'));   // AI 해석용 평문 결과 (표의 서식 문자열만)
     ctx.__res = JSON.parse(JSON.stringify(res.result));                      // 클라이언트 왕복
     const out = call(ctx, 'exportResults([__res])');
     assert.equal(out.sheet, '결과');
@@ -455,13 +459,34 @@ test('메뉴 "Stat4SW 통계분석": 자주 쓰는 항목은 위에, 고급 분�
   const menu = tree[0];
   assert.equal(menu.name, 'Stat4SW 통계분석');
   const top = menu.items.filter((i) => i.label).map((i) => i.label);
-  assert.deepEqual(top, ['분석 창 열기', '변수 설정 편집', '변수 계산 (역문항, 합계·평균, z점수)', '결과 탭 지우기 (거리·유사도 행렬 탭 포함)', '새 작업 시작 (데이터 모두 지우기)', '예제 데이터 채우기', '분석 선택 도우미 (넓게 보기)', '사용 안내', '정보·저작권']);
+  assert.deepEqual(top, ['분석 창 열기', '변수 설정 편집', '변수 계산 (역문항, 합계·평균, z점수, 구간 나누기, 값 바꾸기)', '결과 탭 지우기 (거리·유사도 행렬 탭 포함)', '새 작업 시작 (데이터 모두 지우기)', '예제 데이터 채우기', '분석 선택 도우미 (넓게 보기)', '사용 안내', '정보·저작권']);
   const sub = menu.items.find((i) => i.sub).sub;
   assert.equal(sub.name, '설정·관리');
-  assert.deepEqual(sub.items.map((i) => i.label), ['고급 분석 켜기/끄기', '시험 데이터 (기법별 점검용)']);
+  assert.deepEqual(sub.items.map((i) => i.label), ['AI 설정 (키, 모델)', '고급 분석 켜기/끄기', '시험 데이터 (기법별 점검용)']);
   const all = menu.items.concat(sub.items).filter((i) => i.fn);
   all.forEach((i) => assert.equal(call(env.ctx, 'typeof ' + i.fn), 'function', i.label + ' → ' + i.fn));
   assert.equal(menu.items[0].label, '분석 창 열기');
+});
+
+test('GAS 시뮬레이션: AI 설정 함수가 전역 범위에서 이름 충돌 없이 동작하고 키는 사용자 속성에만 저장된다 (어느 로드 순서에서도)', () => {
+  [false, true].forEach((reverse) => {
+    const { ctx, log } = loadGas(reverse);
+    let info = JSON.parse(JSON.stringify(call(ctx, 'getAiSettings()')));
+    assert.deepEqual({ hasKey: info.hasKey, model: info.model, models: info.models.length }, { hasKey: false, model: 'gemini-3.1-flash-lite', models: 7 });
+    ctx.__k = 'AIzaSyTESTKEY_abcdefghijklmnopqrstuv12345';
+    info = JSON.parse(JSON.stringify(call(ctx, 'saveAiKey(__k)')));
+    assert.deepEqual({ hasKey: info.hasKey, keyTail: info.keyTail }, { hasKey: true, keyTail: '2345' });
+    assert.equal(log.props['stat4sw.aiKey'], ctx.__k);
+    assert.ok(!JSON.stringify(info).includes(ctx.__k));
+    const saved = JSON.parse(JSON.stringify(call(ctx, 'saveAiModel("gemini-3.5-flash-lite")')));     // 이 환경에는 UrlFetchApp 이 없어 확인은 못 하지만 저장은 된다
+    assert.equal(saved.saved, true);
+    assert.equal(saved.settings.model, 'gemini-3.5-flash-lite');
+    assert.ok(!JSON.stringify(saved).includes(ctx.__k));
+    assert.throws(() => call(ctx, 'aiAsk("안녕")'), /./);        // UrlFetchApp 이 없는 환경: 던질 뿐 키는 새지 않는다
+    try { call(ctx, 'aiAsk("안녕")'); } catch (e) { assert.ok(!String(e.message).includes(ctx.__k)); }
+    assert.equal(call(ctx, 'deleteAiKey()').hasKey, false);
+    assert.equal('stat4sw.aiKey' in log.props, false);
+  });
 });
 
 test('rowLimitMessage_: 한도 이하는 null, 초과는 건수·한도·줄이는 방법을 담은 안내', () => {
@@ -505,13 +530,13 @@ test('GAS 시뮬레이션: 고급 분석 켜기/끄기 — 기본은 꺼짐, 켜
   const { ctx } = loadGas(false, { SpreadsheetApp, HtmlService });
   const info0 = call(ctx, 'getDatasetInfo()');
   assert.equal(info0.advanced, false);
-  assert.equal(info0.advancedKeys.length, 19);
+  assert.equal(info0.advancedKeys.length, 22);
   assert.equal(call(ctx, 'getAdvisor()').advanced, false);
   call(ctx, 'menuOpenTestData()');
   assert.deepEqual(calls.dialogs, []);                                  // 꺼져 있으면 열리지 않는다
   assert.ok(calls.alerts[0].m.includes('고급 분석을 켠 뒤') && calls.alerts[0].m.includes('설정·관리 > 고급 분석 켜기/끄기'));
   call(ctx, 'toggleAdvancedMode()');                                    // 켠다
-  assert.ok(calls.alerts[1].t.includes('켜짐') && calls.alerts[1].m.includes('19개'));
+  assert.ok(calls.alerts[1].t.includes('켜짐') && calls.alerts[1].m.includes('22개'));
   assert.equal(call(ctx, 'getDatasetInfo()').advanced, true);
   assert.equal(call(ctx, 'getAdvisor()').advanced, true);
   call(ctx, 'menuOpenTestData()');
@@ -553,7 +578,7 @@ test('GAS 시뮬레이션: 데이터 탭이 없어 getDatasetInfo 가 실패해�
   assert.throws(() => call(ctx, 'getDatasetInfo()'), /탭이 없습니다/);
   const m = JSON.parse(JSON.stringify(call(ctx, 'getModeInfo()')));
   assert.equal(m.advanced, false);
-  assert.equal(m.advancedKeys.length, 19);
+  assert.equal(m.advancedKeys.length, 22);
   const boot = JSON.parse(call(ctx, 'modeBootJson_()'));
   assert.deepEqual(boot, m);
   log.props['stat4sw.advanced'] = '1';                                  // 사용자 속성에 켜짐이 저장돼 있으면

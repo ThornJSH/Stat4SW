@@ -1,7 +1,8 @@
 /**
  * McNemar 검정 (같은 사람의 전·후 두 범주 변수, 2×2). 순수 함수: (dataset, request) → 결과 객체.
  *
- * - 두 변수(변수1 = 전, 변수2 = 후)의 값을 합쳐 정확히 2가지여야 한다. 작은 값을 0, 큰 값을 1(양성)로 본다.
+ * - 두 변수(변수1 = 전, 변수2 = 후)의 값을 합쳐 2가지면 McNemar, 3가지 이상(최대 12)이면 Stuart–Maxwell + Bowker (mcnemarKxK_).
+ * - McNemar에서는 작은 값을 0, 큰 값을 1(양성)로 본다.
  * - 표: a = (전 0, 후 0), b = (전 0, 후 1), c = (전 1, 후 0), d = (전 1, 후 1). 검정에는 값이 바뀐 쌍(불일치 쌍 b, c)만 쓴다.
  * - 정확 유의확률(양측): 불일치 쌍 n = b + c 에 대해 min(1, 2·P(X ≤ min(b, c))), X ~ Binomial(n, 0.5).
  * - 카이제곱(연속성 수정) = (|b − c| − 1)² / (b + c), 자유도 1. 불일치 쌍이 25건 이상이면 점근 근사도 쓸 만하다.
@@ -74,6 +75,134 @@ function mcnemarTest(a, b, c, d, conf) {
   return res;
 }
 
+var MCN_MAX_LEVELS_ = 12;
+
+/** 연립방정식 A x = b (부분 피벗 가우스 소거법). A 는 양의 정부호 라플라시안이라 특이하지 않다. */
+function mcnSolve_(A, b) {
+  var n = b.length, M = A.map(function (r, i) { return r.concat([b[i]]); }), c, r, k;
+  for (c = 0; c < n; c++) {
+    var p = c;
+    for (r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    var tmp = M[c]; M[c] = M[p]; M[p] = tmp;
+    for (r = 0; r < n; r++) {
+      if (r === c) continue;
+      var f = M[r][c] / M[c][c];
+      for (k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map(function (row, i) { return row[n] / row[i]; });
+}
+
+/**
+ * k×k 표(행 = 전, 열 = 후)의 Stuart–Maxwell 주변동질성 검정과 Bowker 대칭성 검정.
+ * V 는 가중치 w_ij = n_ij + n_ji 의 그래프 라플라시안(V_ii = Σ w_ij, V_ij = −w_ij)이라, 바뀐 쌍으로 이어지는 범주끼리
+ * 묶음(연결 성분)을 만들어 성분마다 한 범주를 빼고 풀면 된다. 자유도 = 범주 수 − 성분 수 (바뀐 쌍이 없는 범주는 성분 하나).
+ * 모든 범주가 이어져 있으면 통상의 자유도 k − 1 이다.
+ * 반환: { k, nd, sm: { chi2, df, p }, bowker: { chi2, df, p }, rowTot, colTot }
+ */
+function stuartMaxwellTest(tab) {
+  var dep = mcnDeps_(), k = tab.length, i, j;
+  var rowTot = [], colTot = [], d = [], w = [], nd = 0;
+  for (i = 0; i < k; i++) {
+    rowTot.push(0); colTot.push(0); w.push(new Array(k).fill(0));
+  }
+  for (i = 0; i < k; i++) for (j = 0; j < k; j++) { rowTot[i] += tab[i][j]; colTot[j] += tab[i][j]; if (i !== j) { w[i][j] = tab[i][j] + tab[j][i]; } }
+  for (i = 0; i < k; i++) d.push(rowTot[i] - colTot[i]);
+  for (i = 0; i < k; i++) for (j = 0; j < k; j++) if (i !== j) nd += tab[i][j];
+  var comp = [], c = 0, stack, node;
+  for (i = 0; i < k; i++) comp.push(-1);
+  for (i = 0; i < k; i++) {
+    if (comp[i] >= 0) continue;
+    comp[i] = c; stack = [i];
+    while (stack.length) {
+      node = stack.pop();
+      for (j = 0; j < k; j++) if (w[node][j] > 0 && comp[j] < 0) { comp[j] = c; stack.push(j); }
+    }
+    c++;
+  }
+  var chi2 = 0, df = 0;
+  for (var g = 0; g < c; g++) {
+    var nodes = [];
+    for (i = 0; i < k; i++) if (comp[i] === g) nodes.push(i);
+    if (nodes.length < 2) continue;
+    var keep = nodes.slice(0, nodes.length - 1);
+    var V = keep.map(function (a) {
+      return keep.map(function (b) {
+        if (a === b) { var s = 0; for (var t = 0; t < k; t++) if (t !== a) s += w[a][t]; return s; }
+        return -w[a][b];
+      });
+    });
+    var dd = keep.map(function (a) { return d[a]; });
+    var sol = mcnSolve_(V, dd);
+    for (i = 0; i < keep.length; i++) chi2 += dd[i] * sol[i];
+    df += keep.length;
+  }
+  var bchi = 0, bdf = 0;
+  for (i = 0; i < k; i++) for (j = i + 1; j < k; j++) {
+    if (w[i][j] > 0) { bchi += Math.pow(tab[i][j] - tab[j][i], 2) / w[i][j]; bdf++; }
+  }
+  return {
+    k: k, nd: nd, rowTot: rowTot, colTot: colTot,
+    sm: { chi2: df > 0 ? chi2 : null, df: df, p: df > 0 ? dep.pchisq(Math.max(0, chi2), df, false) : null },
+    bowker: { chi2: bdf > 0 ? bchi : null, df: bdf, p: bdf > 0 ? dep.pchisq(bchi, bdf, false) : null }
+  };
+}
+
+/** 범주가 3가지 이상일 때의 McNemar 확장 (Stuart–Maxwell + Bowker). big = k×k 빈도표 */
+function mcnemarKxK_(v1, v2, levels, big, nTotalRows, warnings) {
+  var k = levels.length, i, j, n = 0;
+  big.forEach(function (r) { r.forEach(function (v) { n += v; }); });
+  var t = stuartMaxwellTest(big);
+  var F3 = { type: 'fixed', digits: 3 }, PCT = { type: 'fixed', digits: 1 };
+  var names = levels.map(function (l) { return l.label; });
+  if (t.nd === 0) warnings.push('값이 바뀐 쌍이 하나도 없어 변화를 검정할 수 없습니다.');
+  else if (t.nd < 20) warnings.push('값이 바뀐 쌍이 ' + t.nd + '건뿐이라 카이제곱 근사가 정확하지 않을 수 있습니다 (범주가 ' + k + '가지).');
+  if (t.sm.df < k - 1 && t.nd > 0) warnings.push('값이 바뀐 쌍으로 이어지지 않는 범주 묶음이 있어 자유도가 ' + t.sm.df + '로 줄었습니다 (보통은 ' + (k - 1) + ').');
+  var blocks = [];
+  blocks.push({
+    type: 'table', caption: '처리 요약',
+    columns: [{ key: 'label', label: '' }, { key: 'n', label: 'N', format: { type: 'int' } }],
+    rows: [{ label: '분석에 포함 (쌍)', n: n }, { label: '결측으로 제외', n: nTotalRows - n }, { _kind: 'total', label: '합계', n: nTotalRows }],
+    notes: ['변수1 "' + mcnName_(v1) + '"(전)과 변수2 "' + mcnName_(v2) + '"(후)가 모두 유효한 쌍만 썼다. 두 변수의 값을 합친 범주 ' + k + '가지(' + names.join(', ') + ')로 ' + k + '×' + k + ' 표를 만들었다.']
+  });
+  var cols = [{ key: 'row', label: '전 \\ 후' }];
+  names.forEach(function (nm, a) { cols.push({ key: 'c' + a, label: nm, format: { type: 'int' } }); });
+  cols.push({ key: 'total', label: '합계', format: { type: 'int' } });
+  var rows = [];
+  for (i = 0; i < k; i++) {
+    var row = { row: names[i], total: t.rowTot[i] };
+    for (j = 0; j < k; j++) row['c' + j] = big[i][j];
+    rows.push(row);
+  }
+  var totRow = { _kind: 'total', row: '합계', total: n };
+  for (j = 0; j < k; j++) totRow['c' + j] = t.colTot[j];
+  rows.push(totRow);
+  blocks.push({
+    type: 'table', caption: '교차표: 전(' + mcnName_(v1) + ') × 후(' + mcnName_(v2) + ')', columns: cols, rows: rows,
+    notes: ['대각선은 전과 후가 같은 쌍(안 바뀐 쌍, ' + (n - t.nd) + '건)이고, 검정에는 대각선 밖의 쌍(값이 바뀐 쌍, ' + t.nd + '건)만 쓴다.']
+  });
+  var mrows = [];
+  for (i = 0; i < k; i++) {
+    mrows.push({ label: names[i], nb: t.rowTot[i], pb: 100 * t.rowTot[i] / n, na: t.colTot[i], pa: 100 * t.colTot[i] / n, diff: 100 * (t.colTot[i] - t.rowTot[i]) / n });
+  }
+  blocks.push({
+    type: 'table', caption: '범주별 비율의 변화 (전 → 후)',
+    columns: [{ key: 'label', label: '범주' }, { key: 'nb', label: '전 N', format: { type: 'int' } }, { key: 'pb', label: '전 %', format: PCT }, { key: 'na', label: '후 N', format: { type: 'int' } }, { key: 'pa', label: '후 %', format: PCT }, { key: 'diff', label: '변화 (%p)', format: PCT }],
+    rows: mrows,
+    notes: ['검정의 주제는 이 두 분포(전의 범주별 비율과 후의 범주별 비율)가 같은지다.']
+  });
+  blocks.push({
+    type: 'table', caption: 'Stuart–Maxwell·Bowker 검정 통계량',
+    columns: [{ key: 'label', label: '검정' }, { key: 'chi2', label: '카이제곱', format: F3 }, { key: 'df', label: '자유도', format: { type: 'int' } }, { key: 'p', label: '유의확률', format: { type: 'pvalue' } }],
+    rows: [
+      { _bold: true, label: 'Stuart–Maxwell (전·후 분포가 같은가: 주변동질성)', chi2: t.sm.chi2, df: t.sm.df > 0 ? t.sm.df : null, p: t.sm.p },
+      { label: 'Bowker (i→j 변화와 j→i 변화가 같은가: 대칭성)', chi2: t.bowker.chi2, df: t.bowker.df > 0 ? t.bowker.df : null, p: t.bowker.p }
+    ],
+    notes: ['Stuart–Maxwell이 McNemar 검정의 확장으로, 전과 후의 범주 분포가 달라졌는지를 본다 (범주가 2가지면 McNemar의 연속성 수정을 하지 않은 카이제곱과 같다). Bowker는 모든 범주 쌍에서 한쪽 방향 변화와 반대 방향 변화가 같은지를 보는 더 엄격한 검정이라 자유도가 크고 검정력이 낮다. 두 검정 모두 카이제곱 근사이므로 값이 바뀐 쌍이 충분히 많아야 한다. Bowker의 자유도는 바뀐 쌍이 있는 범주 쌍의 수다.']
+  });
+  return { analysis: 'mcnemar', title: 'Stuart–Maxwell 검정 (McNemar 확장, 범주 ' + k + '가지)', blocks: blocks, warnings: warnings };
+}
+
 function runMcnemar(dataset, request) {
   var dp = mcnDeps_();
   var first = dp.getVars(dataset, request.first), second = dp.getVars(dataset, request.second);
@@ -90,9 +219,9 @@ function runMcnemar(dataset, request) {
   var seen = {}, levels = [];
   x.concat(y).forEach(function (v) { var key = typeof v + ':' + v; if (!seen[key]) { seen[key] = true; levels.push({ value: v, key: key }); } });
   levels.sort(dp.compareValues_);
-  if (levels.length !== 2) {
-    throw new Error('McNemar 검정은 두 변수의 값이 합쳐서 정확히 2가지여야 합니다 (예: 0/1, 아니오/예). 지금은 ' + levels.length + '가지입니다' +
-      (levels.length > 2 ? ' (' + levels.slice(0, 6).map(function (l) { return l.value; }).join(', ') + (levels.length > 6 ? ' …' : '') + '). 3가지 이상이면 값을 두 범주로 묶어 주세요.' : '. 값이 모두 같으면 변화를 볼 수 없습니다.'));
+  if (levels.length < 2) throw new Error('두 변수의 값이 합쳐서 1가지뿐이라 변화를 볼 수 없습니다. 값이 2가지 이상이어야 합니다.');
+  if (levels.length > MCN_MAX_LEVELS_) {
+    throw new Error('범주가 ' + levels.length + '가지로 너무 많습니다 (최대 ' + MCN_MAX_LEVELS_ + '가지). 값을 묶어 범주 수를 줄여 주세요 (변수 계산의 구간 나누기·값 바꾸기).');
   }
   levels.forEach(function (l) {
     var lab = v1.valueLabels[String(l.value)];
@@ -101,6 +230,12 @@ function runMcnemar(dataset, request) {
   });
   var idx = {};
   levels.forEach(function (l, k) { idx[l.key] = k; });
+  if (levels.length > 2) {
+    var big = [];
+    for (i = 0; i < levels.length; i++) big.push(new Array(levels.length).fill(0));
+    for (i = 0; i < n; i++) big[idx[typeof x[i] + ':' + x[i]]][idx[typeof y[i] + ':' + y[i]]]++;
+    return mcnemarKxK_(v1, v2, levels, big, dataset.n, warnings);
+  }
   var cell = [[0, 0], [0, 0]];
   for (i = 0; i < n; i++) cell[idx[typeof x[i] + ':' + x[i]]][idx[typeof y[i] + ':' + y[i]]]++;
   var a = cell[0][0], b = cell[0][1], c = cell[1][0], d = cell[1][1];
@@ -153,5 +288,5 @@ function runMcnemar(dataset, request) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { mcnemarExactP: mcnemarExactP, mcnemarTest: mcnemarTest, runMcnemar: runMcnemar };
+  module.exports = { mcnemarExactP: mcnemarExactP, mcnemarTest: mcnemarTest, stuartMaxwellTest: stuartMaxwellTest, runMcnemar: runMcnemar };
 }
