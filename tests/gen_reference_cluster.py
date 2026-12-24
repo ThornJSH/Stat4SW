@@ -6,7 +6,8 @@
 - 동류 상관계수: scipy.cluster.hierarchy.cophenet(Z, pdist(X, metric))
 - 군집 배정: scipy.cluster.hierarchy.fcluster(Z, K, 'maxclust')  (번호는 달라도 되는 분할로 비교)
 MDS(고전적): 이중 중심화 B = −½ J D² J 의 numpy.linalg.eigh
-- 고유값 (내림차순), GOF = 상위 k 고유값 합 / 양의 고유값 합, 스트레스-1, 좌표(부호 임의)로 만든 배치도 거리
+- 고유값 (내림차순), GOF = 상위 k 고유값 합 / 양의 고유값 합, 좌표(부호 임의)로 만든 배치도 거리
+- 스트레스-1 = √(Σ(원래 거리 − 배치도 거리)² / Σ 배치도 거리²)  (Kruskal 1964, Psychometrika 29(1), 1–27)
 """
 import json
 import os
@@ -75,11 +76,15 @@ def mds_case(name, X, metric, dims):
     coords = V[:, :dims] * np.sqrt(np.maximum(w[:dims], 0))
     cd = squareform(pdist(coords))
     iu = np.triu_indices(n, 1)
-    stress = float(np.sqrt(((D[iu] - cd[iu]) ** 2).sum() / (D[iu] ** 2).sum()))
+
+    def stress1(t):
+        c = pdist(V[:, :t] * np.sqrt(np.maximum(w[:t], 0)))
+        return float(np.sqrt(((D[iu] - c) ** 2).sum() / (c ** 2).sum()))
+
     return dict(name=name, kind="mds", measure={"euclidean": "euclid", "cityblock": "cityblock", "chebyshev": "chebyshev"}[metric], dims=dims,
                 values=X.tolist(), eig=[float(v) for v in w[:10]], eig_min=float(w[-1]), gof=float(np.maximum(w[:dims], 0).sum() / pos),
-                gof_abs=float(np.maximum(w[:dims], 0).sum() / np.abs(w).sum()), stress=stress, config_dist=[float(v) for v in cd[iu]],
-                dim_stress=[float(np.sqrt(((D[iu] - squareform(pdist(V[:, :t] * np.sqrt(np.maximum(w[:t], 0))))[iu]) ** 2).sum() / (D[iu] ** 2).sum())) for t in range(1, 6)])
+                gof_abs=float(np.maximum(w[:dims], 0).sum() / np.abs(w).sum()), stress=stress1(dims), config_dist=[float(v) for v in cd[iu]],
+                dim_stress=[stress1(t) for t in range(1, 6)])
 
 
 X3 = make_data(25, 4, [(0, 0, 0, 0), (3, 3, 0, 1), (0, 4, 4, 0)])

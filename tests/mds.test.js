@@ -65,6 +65,24 @@ test('mdsClassical: numpy eigh 기준값 — 고유값, GOF, 스트레스-1, 배
   });
 });
 
+test('mdsStress_: 분모는 배치도 거리 (Kruskal 1964) — 손계산과 정의대로 다시 계산한 값', () => {
+  // 배치도 점 0, 1, 3 (거리 1, 3, 2 → 제곱합 14), 원래 거리는 한 쌍만 1 크다 (1, 4, 2) → √(1/14). 원래 거리로 나누면 √(1/21)
+  const D = [[0, 1, 4], [1, 0, 2], [4, 2, 0]];
+  assert.ok(Math.abs(M.mdsStress_(D, [[0], [1], [3]]) - Math.sqrt(1 / 14)) < 1e-15);
+  assert.equal(M.mdsStress_(D, [[0], [0], [0]]), null);
+  ref.mds.forEach(c => {
+    const D2 = DOf(c);
+    let num = 0, den = 0, k = 0;
+    for (let i = 0; i < D2.length; i++) for (let j = i + 1; j < D2.length; j++, k++) { num += (D2[i][j] - c.config_dist[k]) ** 2; den += c.config_dist[k] ** 2; }
+    assert.ok(near(M.mdsClassical(D2, c.dims).stress, Math.sqrt(num / den), 1e-8), c.name);
+  });
+});
+
+test('runMds: 스트레스-1이 0.2를 넘으면 경고 (체비쇼프 2차원, 원래 거리로 나누면 0.198이라 놓치던 예)', () => {
+  const c = ref.mds[2], warned = dims => M.runMds(dsOf(c.values), { vars: varsOf(c), options: { measure: c.measure, dims } }).warnings.some(w => w.startsWith('스트레스-1이 0.217로 큽니다'));
+  assert.ok(warned(2) && !warned(3));
+});
+
 test('runMds: 결과 표·배치도·저장 열이 기준값과 같다', () => {
   const c = ref.mds[0];
   const res = M.runMds(dsOf(c.values), { vars: varsOf(c), options: { measure: c.measure, standardize: 'z', dims: c.dims, save: true } });

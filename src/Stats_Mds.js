@@ -4,7 +4,9 @@
  * - 변수(표준화는 기본 z점수)에서 사례 간 거리 D(유클리드, 맨해튼, 체비쇼프)를 구하고, 이중 중심화 B = −½·J·D²·J (J = I − 11ᵀ/n)의
  *   고유분해로 좌표 = (양의 고유값의 제곱근) × 고유벡터를 만든다. R 의 cmdscale 과 같은 정의이다.
  * - 유클리드 거리이면 B 는 반양정치라 음수 고유값이 없고 결과는 주성분 점수와 같다. 다른 거리는 음수 고유값이 생길 수 있다.
- * - 적합도: GOF = 선택한 차원의 고유값 합 / (양의 고유값 합) (cmdscale 의 GOF[2]), 스트레스-1 = √(Σ(d − d̂)² / Σ d²) (d̂ = 배치도 위 거리, 쌍은 i < j).
+ * - 적합도: GOF = 선택한 차원의 고유값 합 / (양의 고유값 합) (cmdscale 의 GOF[2]), 스트레스-1 = √(Σ(δ − d)² / Σ d²)
+ *   (δ = 원래 거리, d = 배치도 위 거리, 쌍은 i < j). 분모가 배치도 거리인 것은 Kruskal(1964, Psychometrika 29(1), 1–27)의 정의이다.
+ *   2.2.1 까지는 분모에 원래 거리 Σ δ² 를 써서 값이 대개 더 작게(더 좋게) 나왔다.
  * - 고유분해는 Householder 삼중대각화 + 암묵적 QL(EISPACK tred2·tql2, JAMA)이다. 사례 한도 MDS_MAX_N_ (O(n³)).
  */
 
@@ -156,14 +158,17 @@ function mdsFit_(D) {
   };
 }
 
-/** 스트레스-1 = √(Σ(d − d̂)² / Σ d²), 쌍 i < j. 모두 0이면 null */
+/**
+ * 스트레스-1 = √(Σ(δ − d)² / Σ d²), 쌍 i < j. δ = 원래 거리, d = 배치도 거리 (Kruskal 1964).
+ * 고전적 척도법은 거리를 변환하지 않으므로 Kruskal 의 d̂ 자리에 원래 거리를 그대로 쓴다. 배치도 거리가 모두 0이면 null
+ */
 function mdsStress_(D, coords) {
   var n = D.length, num = 0, den = 0, i, j, t;
   for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
     var s = 0;
     for (t = 0; t < coords[i].length; t++) s += (coords[i][t] - coords[j][t]) * (coords[i][t] - coords[j][t]);
     var dh = Math.sqrt(s);
-    num += (D[i][j] - dh) * (D[i][j] - dh); den += D[i][j] * D[i][j];
+    num += (D[i][j] - dh) * (D[i][j] - dh); den += dh * dh;
   }
   return den > 0 ? Math.sqrt(num / den) : null;
 }
@@ -231,7 +236,7 @@ function runMds(dataset, request) {
       { label: '설명 비율 (GOF, |고유값| 기준)', value: fit.gofAbs },
       { label: '스트레스-1', value: fit.stress }
     ],
-    notes: ['설명 비율은 선택한 차원의 고유값 합을 전체(양의 고유값)로 나눈 값으로 1에 가까울수록 좋다. 스트레스-1은 원래 거리와 배치도 위 거리의 차이를 나타내며 관행적으로 0.05 이하면 좋음, 0.1 이하면 보통, 0.2 이상이면 나쁨으로 본다.']
+    notes: ['설명 비율은 선택한 차원의 고유값 합을 전체(양의 고유값)로 나눈 값으로 1에 가까울수록 좋다. 스트레스-1은 원래 거리와 배치도 위 거리의 차이를 배치도 거리의 크기로 나눈 값(Kruskal 1964)이며 작을수록 좋다. Kruskal(1964)은 경험에 따른 어림값으로 0.05는 좋음, 0.1은 보통, 0.2는 나쁨이라고 했다. 비계량 척도법에서 나온 기준이고 사례가 많을수록 스트레스가 커지므로(Mair 외 2022) 참고로만 본다.']
   });
   var posCount = fit.eig.filter(function (v) { return v > 1e-10 * Math.max(1, Math.abs(maxEig)); }).length;
   var posSum = 0;
@@ -256,7 +261,7 @@ function runMds(dataset, request) {
     type: 'table', caption: '차원 수별 적합도',
     columns: [{ key: 'dims', label: '차원 수', format: { type: 'int' } }, { key: 'gof', label: '설명 비율(GOF)', format: F3 }, { key: 'stress', label: '스트레스-1', format: F3 }],
     rows: dRows,
-    notes: ['차원이 늘수록 스트레스는 줄어든다. 스트레스가 더 줄지 않는 곳, 또는 해석할 수 있는 가장 작은 차원 수를 고른다.']
+    notes: ['차원이 늘수록 스트레스는 대개 줄어든다 (유클리드가 아닌 거리에서는 다시 늘 수도 있다). 스트레스가 더 줄지 않는 곳, 또는 해석할 수 있는 가장 작은 차원 수를 고른다.']
   });
   var cCols = [{ key: 'label', label: '사례' }];
   for (i = 0; i < dims; i++) cCols.push({ key: 'x' + i, label: '차원 ' + (i + 1), format: F3 });
