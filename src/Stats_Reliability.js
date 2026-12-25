@@ -5,7 +5,7 @@
  * - 결측: 목록별 제거 (선택한 모든 문항이 유효한 사례만 사용)
  * - α = k/(k−1) · (1 − Σ분산 / 합계 분산), 분산은 표본 분산(n−1). 이분 문항이면 KR-20과 같다.
  * - 표준화 α = k·r̄ / (1 + (k−1)·r̄), r̄ 는 문항 간 상관의 평균
- * - 신뢰구간: Feldt(1965). (1−α̂)/(1−α) 가 F(n−1, (n−1)(k−1))을 따른다는 성질
+ * - 신뢰구간: Feldt(1965). (1−α)/(1−α̂) 가 F(n−1, (n−1)(k−1))을 따른다는 성질 (2.2.3까지는 분자·분모가 뒤바뀌어 있었다)
  */
 
 /** 이름은 파일마다 고유해야 한다 (GAS는 모든 파일이 한 전역 범위). */
@@ -109,7 +109,7 @@ function cronbachAlpha(columns, conf) {
   if (res.alpha !== null && n >= 3 && k >= 2) {
     var g = 1 - confLevel / 100, df1 = n - 1, df2 = (n - 1) * (k - 1);
     var fLo = d.qf(g / 2, df1, df2, true), fHi = d.qf(g / 2, df1, df2, false);
-    res.ci = { conf: confLevel, lo: 1 - (1 - res.alpha) / fLo, hi: 1 - (1 - res.alpha) / fHi };
+    res.ci = { conf: confLevel, lo: 1 - (1 - res.alpha) * fHi, hi: 1 - (1 - res.alpha) * fLo };
   }
   return res;
 }
@@ -177,7 +177,7 @@ function runReliability(dataset, request) {
     '표준화 α는 문항 간 상관의 평균(r̄)으로 k·r̄ / (1 + (k−1)·r̄). 문항의 척도(분산)가 크게 다를 때 참고한다.',
     '흔히 쓰는 기준은 .70 이상이지만 문항 수가 많으면 α가 커지고, 목적(탐색, 연구, 개인 판정)에 따라 요구 수준이 다르다. 높을수록 좋은 것만은 아니며 .95를 넘으면 문항이 중복일 수 있다.'
   ];
-  if (opt.ci) statNotes.push('신뢰구간은 Feldt(1965) 방법이다 ((1−α̂)/(1−α) ~ F(n−1, (n−1)(k−1))).');
+  if (opt.ci) statNotes.push('신뢰구간은 Feldt(1965) 방법이다 ((1−α)/(1−α̂) ~ F(n−1, (n−1)(k−1))).');
   blocks.push({ type: 'table', caption: '신뢰도 통계량', columns: statCols, rows: [statRow], notes: statNotes });
 
   if (opt.itemDesc) {

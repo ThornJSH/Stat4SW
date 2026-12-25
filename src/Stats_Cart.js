@@ -9,6 +9,7 @@
  * - 중지: n < minSplit, 깊이 ≥ maxDepth, 불순도 ≤ 1e-12, 유효한 분할 없음 또는 이득 ≤ 1e-12. 노드 번호는 전위 순회.
  * - 비용복잡도 가지치기: 약한 고리 g(t) = (R(t) − R(T_t)) / (잎 수 − 1)가 최소인 노드들을 한꺼번에 접어 부분나무열 S_0(전체) … S_m(루트)을 만든다.
  * - 교차검증으로 부분나무를 고른다 (시드로 재현): 각 폴드에서 나무를 키워 β_k = √(α_k·α_{k+1})에 해당하는 부분나무로 검증 사례를 예측한다.
+ *   위험이 사례 수에 비례하는 합이므로 폴드에서는 β_k 를 훈련 사례의 비율(훈련 사례 수 / 전체)만큼 줄여 쓴다.
  *   선택: cv1se(기본) = 최소 CV 오차 + 1 표준오차 이하 중 가장 작은 나무, cv = 최소 CV 오차, none = 가지치기 안 함.
  * - 변수 중요도는 최종 나무에서 그 변수로 분할한 이득의 합 (대리 분할은 쓰지 않는다).
  */
@@ -234,7 +235,11 @@ function cartBetas_(alphas) {
   return out.slice(0, m + 1);
 }
 
-/** 교차검증. 반환: { xerror, se, betas, losses(부분나무 × 사례) } */
+/**
+ * 교차검증. 반환: { xerror, se, betas, losses(부분나무 × 사례) }
+ * α 는 위험의 합(오분류 건수, 제곱합) 단위인데 비용복잡도의 위험은 사례당 값이므로, 사례가 적은 훈련 폴드에서는 벌점을
+ * (훈련 사례 수 / 전체 사례 수)배로 줄여 쓴다 (Breiman 외 1984, R의 rpart도 같다).
+ */
 function cartCrossValidate(P, y, mode, C, params, alphas, seed, nfold) {
   var d = cartDeps_(), n = y.length, i, k, f;
   var rnd = d.mulberry32_(seed), order = [];
@@ -249,7 +254,7 @@ function cartCrossValidate(P, y, mode, C, params, alphas, seed, nfold) {
     var T = cartBuild(P, y, mode, C, params, train), seq = cartPruneSequence(T);
     for (k = 0; k < bt.length; k++) {
       var jj = 0;
-      seq.alphas.forEach(function (a) { if (a <= bt[k]) jj++; });
+      seq.alphas.forEach(function (a) { if (a <= bt[k] * (train.length / n)) jj++; });
       test.forEach(function (ti) {
         var leaf = cartLeaf_(T, ti, seq.sets[jj]);
         losses[k][ti] = mode === 'class' ? (leaf.pred === y[ti] ? 0 : 1) : (leaf.pred - y[ti]) * (leaf.pred - y[ti]);

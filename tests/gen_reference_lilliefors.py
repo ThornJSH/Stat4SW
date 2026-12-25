@@ -3,6 +3,9 @@
 실행: py -3.12 tests/gen_reference_lilliefors.py
 - 기준: statsmodels.stats.diagnostic.lilliefors(x, dist='norm', pvalmethod='table')  (D 통계량과 유의확률)
 - D 는 scipy.stats.kstest(z, 'norm').statistic (z = (x − 평균)/표준편차(n−1)) 와도 맞는지 확인한다.
+- 표에 없는 표본 크기(n = 60, 80, 500)는 유의확률에 statsmodels 값을 쓰지 않는다. statsmodels 는 표본 크기 사이를 n 에 대해 직선으로 보간해
+  p 가 1.3~1.8배 커지기 때문이다(임계값은 거의 1/√n 에 비례). 같은 표를 1/√n 에 대해 보간한 값을 쓰고(ptype = 'between'),
+  귀무분포를 직접 모의실험한 p 와 그 횟수를 pSim, simulations 로 함께 저장해 시험에서 모의실험 오차 안에서 맞는지 본다.
 - 표의 위쪽 끝(statsmodels 가 .001 로 자르는 구간)은 이 도구가 Dallal–Wilkinson 근사로 .001 이하를 따로 구하므로, 그 사례는 ptype='tail' 로 표시한다.
 """
 import json
@@ -12,9 +15,34 @@ import numpy as np
 import scipy
 import statsmodels
 from scipy import stats
+from statsmodels.stats._lilliefors_critical_values import PERCENTILES, critical_values
 from statsmodels.stats.diagnostic import lilliefors
 
 rng = np.random.default_rng(20261037)
+
+
+CV = critical_values["normal"]
+SIZES = np.array(sorted(CV), dtype=float)
+
+
+def table_p(d, n):
+    """표의 임계값을 1/√n 에 대해 보간하고, 그 임계값 사이의 유의확률을 D 에 대해 보간한다"""
+    grid = np.array([CV[int(s)] for s in SIZES])
+    r = 1 / np.sqrt(SIZES)
+    crit = [np.interp(1 / np.sqrt(n), r[::-1], grid[::-1, j]) for j in range(grid.shape[1])]
+    return float(np.interp(d, crit, 1 - np.array(PERCENTILES) / 100))
+
+
+def simulated_p(d, n):
+    """정규 표본에서 평균·표준편차를 추정했을 때 D 가 d 이상일 확률 (모의실험). (p, 횟수)"""
+    total, block = (1_000_000 if n < 100 else 200_000), max(1000, min(20000, 4_000_000 // n))
+    g, i, hit = np.random.default_rng(7), np.arange(n), 0
+    for _ in range(total // block):
+        z = g.normal(size=(block, n))
+        z = np.sort((z - z.mean(1, keepdims=True)) / z.std(1, ddof=1, keepdims=True), axis=1)
+        f = stats.norm.cdf(z)
+        hit += int(np.sum(np.maximum(((i + 1) / n - f).max(1), (f - i / n).max(1)) >= d - 1e-12))
+    return hit / total, total
 
 
 def case(name, x):
@@ -27,7 +55,13 @@ def case(name, x):
         ptype = "tail"
     elif p >= 0.9899999:
         ptype = "floor"
-    return dict(name=name, n=int(len(x)), values=[round(float(v), 6) for v in x], d=float(d), p=float(p), ptype=ptype)
+    out = dict(name=name, n=int(len(x)), values=[round(float(v), 6) for v in x], d=float(d), p=float(p), ptype=ptype)
+    if ptype == "table" and len(x) < SIZES[-1] and len(x) not in CV:
+        sim, total = simulated_p(d, len(x))
+        out.update(p=table_p(d, len(x)), ptype="between", pSim=sim, simulations=total)
+    elif ptype == "table" and len(x) in CV:
+        assert abs(table_p(d, len(x)) - p) < 1e-12
+    return out
 
 
 cases = [

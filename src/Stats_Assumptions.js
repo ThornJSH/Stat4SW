@@ -12,12 +12,12 @@ function assumeDeps_() {
     var lt = require('./LillieforsTable.js');
     return {
       getVars: data.getVars, splitGroups: data.splitGroups, pchisq: dist.pchisq, pf: dist.pf, pnorm: dist.pnorm, qnorm: dist.qnorm,
-      centralSums: desc.centralSums, describeColumn: desc.describeColumn,
+      centralSums: desc.centralSums, describeColumn: desc.describeColumn, isConstant_: desc.isConstant_, maxAbs_: desc.maxAbs_,
       lilTable: { sizes: lt.LILLIEFORS_SIZES_, alphas: lt.LILLIEFORS_ALPHAS_, cv: lt.LILLIEFORS_CV_, asympB: lt.LILLIEFORS_ASYMP_B_, asympC: lt.LILLIEFORS_ASYMP_C_ }
     };
   }
   return {
-    getVars: getVars, splitGroups: splitGroups, pchisq: pchisq, pf: pf, pnorm: pnorm, qnorm: qnorm, centralSums: centralSums, describeColumn: describeColumn,
+    getVars: getVars, splitGroups: splitGroups, pchisq: pchisq, pf: pf, pnorm: pnorm, qnorm: qnorm, centralSums: centralSums, describeColumn: describeColumn, isConstant_: isConstant_, maxAbs_: maxAbs_,
     lilTable: { sizes: LILLIEFORS_SIZES_, alphas: LILLIEFORS_ALPHAS_, cv: LILLIEFORS_CV_, asympB: LILLIEFORS_ASYMP_B_, asympC: LILLIEFORS_ASYMP_C_ }
   };
 }
@@ -143,7 +143,10 @@ function shapiroWilk(values) {
 
 /* ---------- Lilliefors (평균·표준편차를 추정한 K-S) ---------- */
 
-/** 표본 크기 n에 대한 임계값(오름차순, LILLIEFORS_ALPHAS_와 같은 순서): 1600 이하는 표본 크기 사이 선형 보간, 초과는 점근식 */
+/**
+ * 표본 크기 n에 대한 임계값(오름차순, LILLIEFORS_ALPHAS_와 같은 순서): 1600 이하는 표본 크기 사이 보간, 초과는 점근식.
+ * 임계값은 거의 1/√n 에 비례하므로 1/√n 에 대해 보간한다 (n 에 대해 직선으로 이으면 n = 51~99 등에서 유의확률이 1.5배까지 커진다).
+ */
 function lillieforsCritical_(n) {
   var t = assumeDeps_().lilTable, S = t.sizes, i, k, out = [];
   if (n > S[S.length - 1]) {
@@ -152,13 +155,14 @@ function lillieforsCritical_(n) {
     return out;
   }
   for (k = 0; k < S.length - 2 && n > S[k + 1]; k++);
-  var w = (n - S[k]) / (S[k + 1] - S[k]);
+  var ra = 1 / Math.sqrt(S[k]), rb = 1 / Math.sqrt(S[k + 1]), w = (ra - 1 / Math.sqrt(n)) / (ra - rb);
   for (i = 0; i < t.alphas.length; i++) out.push(t.cv[k][i] + w * (t.cv[k + 1][i] - t.cv[k][i]));
   return out;
 }
 
 /**
- * Lilliefors 검정의 유의확률. 표의 임계값 사이를 선형 보간한다(statsmodels `lilliefors(..., pvalmethod='table')`와 같다).
+ * Lilliefors 검정의 유의확률. 표의 임계값 사이(D에 대해)를 선형 보간한다. 표에 있는 표본 크기(4~20, 25, 30, 40, 50, 100, …)에서는
+ * statsmodels `lilliefors(..., pvalmethod='table')`와 같고, 그 사이의 크기에서는 lillieforsCritical_ 의 보간이 달라 값이 다르다.
  * 표의 아래쪽 끝(p ≥ .99)은 .99로, 위쪽 끝(p ≤ .001)은 Dallal–Wilkinson(1986) 근사식으로 .001 이하를 구한다.
  */
 function lillieforsP_(dmax, n) {
@@ -291,7 +295,7 @@ function median_(sorted) {
 /**
  * Levene 등분산 검정. groups: 집단별 숫자 배열, useMedian: 중앙값 기준(Brown-Forsythe) 여부.
  * Z_ij = |x_ij - 집단 중심|, W = (N-k)/(k-1) · Σ n_i(Z̄_i - Z̄)² / ΣΣ(Z_ij - Z̄_i)²,
- * 귀무가설에서 W ~ F(k-1, N-k). 집단 내 Z의 변동이 0이면 W는 null.
+ * 귀무가설에서 W ~ F(k-1, N-k). 집단 내 Z의 변동이 0이면 W는 null (소수의 계산 찌꺼기만 다른 Z는 같은 값으로 본다: isConstant_).
  */
 function leveneTest(groups, useMedian) {
   var d = assumeDeps_();
@@ -305,7 +309,8 @@ function leveneTest(groups, useMedian) {
     var center;
     if (useMedian) center = median_(g.slice().sort(function (a, b) { return a - b; }));
     else center = d.centralSums(g).mean;
-    return g.map(function (x) { return Math.abs(x - center); });
+    var z = g.map(function (x) { return Math.abs(x - center); });
+    return d.isConstant_(z, d.maxAbs_(g)) ? z.map(function () { return z[0]; }) : z;    // 2건뿐인 집단 등: 편차의 크기가 모두 같다
   });
   var zMeans = zs.map(function (z) { return d.centralSums(z).mean; });
   var total = 0;
@@ -621,6 +626,7 @@ if (typeof module !== 'undefined') {
     jarqueBera: jarqueBera,
     shapiroWilk: shapiroWilk,
     lillieforsTest: lillieforsTest,
+    lillieforsP_: lillieforsP_,
     leveneTest: leveneTest,
     runNormality: runNormality,
     runLevene: runLevene

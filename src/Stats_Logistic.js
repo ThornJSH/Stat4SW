@@ -169,7 +169,8 @@ function logQuantile_(sorted, q) {
 /**
  * Hosmer-Lemeshow 적합도: 예측확률의 분위수(기본 10분위)로 집단을 나눠 관측과 기대 빈도를 비교한다 (R의 hoslem.test와 같은 방식).
  * 경계는 구간 (b0, b1], (b1, b2], … 이고 첫 구간은 최솟값을 포함한다. 같은 경계는 합친다.
- * 반환: { groups: [{ n, o1, e1, o0, e0 }], chi2, df, p } (집단이 3개 미만이면 chi2, df, p 는 null)
+ * 경계는 두 예측확률 사이에 보간되므로 같은 확률이 많으면 사례가 0건인 집단이 생긴다 → 빼고 센다 (empty: 뺀 수). 자유도 = 사례가 있는 집단 수 − 2.
+ * 반환: { groups: [{ n, o1, e1, o0, e0 }], empty, chi2, df, p } (집단이 3개 미만이면 chi2, df, p 는 null)
  */
 function hosmerLemeshow(p, y, g, chisqUpper) {
   var n = p.length, i;
@@ -187,8 +188,11 @@ function hosmerLemeshow(p, y, g, chisqUpper) {
     while (gi < ng - 1 && p[i] > breaks[gi + 1]) gi++;
     groups[gi].n++; groups[gi].o1 += y[i]; groups[gi].e1 += p[i];
   }
+  groups = groups.filter(function (gr) { return gr.n > 0; });
+  var empty = ng - groups.length;
+  ng = groups.length;
   groups.forEach(function (gr) { gr.o0 = gr.n - gr.o1; gr.e0 = gr.n - gr.e1; });
-  var res = { groups: groups, chi2: null, df: null, p: null };
+  var res = { groups: groups, empty: empty, chi2: null, df: null, p: null };
   if (ng >= 3) {
     var chi = 0;
     groups.forEach(function (gr) {
@@ -474,7 +478,7 @@ function runLogistic(dataset, request) {
       columns: [{ key: 'chi2', label: '카이제곱', format: F3 }, { key: 'df', label: '자유도', format: { type: 'int' } }, { key: 'p', label: '유의확률', format: { type: 'pvalue' } }],
       rows: [{ chi2: hl.chi2, df: hl.df, p: hl.p }],
       notes: ['귀무가설: 모형이 자료에 잘 맞는다. 유의확률이 **크면**(예: .05 이상) 적합이 나쁘다는 증거가 없다. 표본이 크면 사소한 차이에도 기각되고 작으면 검정력이 낮다.',
-        '예측확률의 10분위(분위수 경계, R의 hoslem.test와 같은 방식)로 집단을 나눴다. 같은 확률의 처리 방식에 따라 다른 통계 프로그램과 값이 조금 다를 수 있다.'].concat(hl.chi2 === null ? ['집단이 3개 미만이라 검정을 계산할 수 없다.'] : [])
+        '예측확률의 10분위(분위수 경계, R의 hoslem.test와 같은 방식)로 집단을 나눴다. 같은 확률의 처리 방식에 따라 다른 통계 프로그램과 값이 조금 다를 수 있다.'].concat(hl.empty ? ['사례가 없는 집단은 빼고 자유도를 셌다 (자유도 = 집단 수 − 2).'] : [], hl.chi2 === null ? ['집단이 3개 미만이라 검정을 계산할 수 없다.'] : [])
     });
     blocks.push({
       type: 'table', caption: 'Hosmer-Lemeshow 검정의 분할표',

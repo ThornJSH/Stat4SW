@@ -35,23 +35,22 @@ function modName_(v) { return v.label ? v.label : v.name; }
  * Johnson-Neyman 구간. 모형 좌표의 계수 b1(X), b3(X·W), 분산·공분산 v11, v13, v33, 임계 t, 조절변수의 관측 범위 [lo, hi](모형 좌표).
  * 반환: { roots: [범위 안의 경계값], regions: [{ lo, hi, sig, sign }] } (sig: X의 효과가 유의한 구간인지)
  * 조건: (b1 + b3·w)² = t²·(v11 + 2w·v13 + w²·v33) 의 이차방정식 풀이.
+ * 관측 범위가 −1~1 이 되게 w = m + h·u 로 바꿔 푼다: 원 단위 금액이어도 이차항이 상수항에 묻히지 않는다.
  */
 function johnsonNeyman(b1, b3, v11, v13, v33, tcrit, lo, hi) {
-  var A = b3 * b3 - tcrit * tcrit * v33;
-  var B = 2 * (b1 * b3 - tcrit * tcrit * v13);
-  var C = b1 * b1 - tcrit * tcrit * v11;
-  var roots = [];
-  var scale = Math.max(Math.abs(A), Math.abs(B), Math.abs(C), 1e-300);
-  if (Math.abs(A) <= 1e-12 * scale) {
-    if (Math.abs(B) > 1e-12 * scale) roots.push(-C / B);
-  } else {
-    var disc = B * B - 4 * A * C;
-    if (disc >= 0) {
-      var sq = Math.sqrt(disc);
-      roots.push((-B - sq) / (2 * A), (-B + sq) / (2 * A));
-    }
+  var m = (lo + hi) / 2, h = (hi - lo) / 2;
+  var c1 = b1 + b3 * m, c3 = b3 * h;                         // 바꾼 좌표의 계수와 공분산
+  var u11 = v11 + 2 * m * v13 + m * m * v33, u13 = (v13 + m * v33) * h, u33 = v33 * h * h;
+  var A = c3 * c3 - tcrit * tcrit * u33;
+  var B = 2 * (c1 * c3 - tcrit * tcrit * u13);
+  var C = c1 * c1 - tcrit * tcrit * u11;
+  var roots = [], disc = B * B - 4 * A * C;
+  if (disc >= 0) {
+    var q = -(B + (B < 0 ? -1 : 1) * Math.sqrt(disc)) / 2;   // 두 근 q/A, C/q: A 가 0에 가까워도 자릿수를 잃지 않는다
+    if (A !== 0) roots.push(q / A);
+    if (q !== 0) roots.push(C / q);
   }
-  roots = roots.filter(function (r) { return r > lo && r < hi; }).sort(function (a, b) { return a - b; });
+  roots = roots.filter(function (u) { return u > -1 && u < 1; }).map(function (u) { return m + h * u; }).sort(function (a, b) { return a - b; });
   var cuts = [lo].concat(roots, [hi]);
   var regions = [];
   for (var i = 0; i + 1 < cuts.length; i++) {

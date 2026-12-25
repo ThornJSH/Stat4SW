@@ -15,15 +15,16 @@ function an2Deps_() {
   if (typeof module !== 'undefined') {
     var data = require('./Data.js');
     var dist = require('./Distributions.js');
+    var desc = require('./Stats_Descriptive.js');
     return {
-      getVars: data.getVars, compareValues_: data.compareValues_,
+      getVars: data.getVars, compareValues_: data.compareValues_, isConstant_: desc.isConstant_,
       pf: dist.pf, pt: dist.pt, qt: dist.qt, ptukey: dist.ptukey, qtukey: dist.qtukey,
       leveneTest: require('./Stats_Assumptions.js').leveneTest, qrLeastSquares_: require('./Stats_Regression.js').qrLeastSquares_,
       lineChartBlock: require('./Charts.js').lineChartBlock
     };
   }
   return {
-    getVars: getVars, compareValues_: compareValues_, pf: pf, pt: pt, qt: qt, ptukey: ptukey, qtukey: qtukey,
+    getVars: getVars, compareValues_: compareValues_, isConstant_: isConstant_, pf: pf, pt: pt, qt: qt, ptukey: ptukey, qtukey: qtukey,
     leveneTest: leveneTest, qrLeastSquares_: qrLeastSquares_, lineChartBlock: lineChartBlock
   };
 }
@@ -107,6 +108,9 @@ function anova2Analyze(y, ia, ib, a, b, ssType) {
     var cell = cells[ia[t]][ib[t]];
     cq[ia[t]][ib[t]] += (y[t] - cell.mean) * (y[t] - cell.mean);
   }
+  var cv = cq.map(function (rw) { return rw.map(function () { return []; }); });
+  for (t = 0; t < N; t++) cv[ia[t]][ib[t]].push(y[t]);
+  for (i = 0; i < a; i++) for (j = 0; j < b; j++) if (d.isConstant_(cv[i][j])) cq[i][j] = 0;     // 셀 값이 모두 같은 소수면 평균의 반올림 찌꺼기를 없앤다
   for (i = 0; i < a; i++) for (j = 0; j < b; j++) if (cells[i][j].n > 1) cells[i][j].sd = Math.sqrt(cq[i][j] / (cells[i][j].n - 1));
 
   var res = { n: N, a: a, b: b, cells: cells };

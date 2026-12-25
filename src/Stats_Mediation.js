@@ -87,7 +87,8 @@ function choleskySolve_(A, rhs) {
 /**
  * 부트스트랩: 사례를 복원추출해 a_i·b_i 를 B번 계산한다.
  * x, ms(배열의 배열), covs(배열의 배열), y: 같은 길이의 숫자 배열. 반환: { ind: [[B회 a_i·b_i] × m], total: [B회 합], invalid }
- * 변수를 전체 평균으로 중심화한 뒤 표본마다 교차곱 합으로 정규방정식을 푼다 (평균을 옮겨도 기울기는 같다).
+ * 변수를 전체 표본의 평균과 표준편차로 표준화한 뒤 표본마다 교차곱 합으로 정규방정식을 풀고 단위를 되돌린다:
+ * 표준화하지 않으면 단위가 크게 다를 때(원 단위 소득과 5점 척도) 멀쩡한 표본을 공선성으로 잘못 보고 버리게 된다.
  */
 function mediationBootstrap(x, ms, covs, y, B, seed) {
   var n = y.length, m = ms.length, c = covs.length, i, j, t, b;
@@ -100,6 +101,14 @@ function mediationBootstrap(x, ms, covs, y, B, seed) {
     for (t = 0; t < n; t++) out[t] = v[t] - mean;
     return out;
   });
+  var sds = cols.map(function (col) {
+    var ss = 0;
+    for (t = 0; t < n; t++) ss += col[t] * col[t];
+    var sd = ss > 0 ? Math.sqrt(ss / n) : 1;
+    for (t = 0; t < n; t++) col[t] /= sd;
+    return sd;
+  });
+  var unit = sds[K - 1] / sds[0];                            // a·b 의 단위 = Y 의 단위 / X 의 단위
   var rnd = mulberry32_(seed);
   var idx = new Int32Array(n);
   var sums = new Float64Array(K), prod = new Float64Array(K * K);
@@ -131,7 +140,7 @@ function mediationBootstrap(x, ms, covs, y, B, seed) {
     if (!sol1 || !sol2) { invalid++; continue; }
     var tot = 0;
     for (i = 0; i < m; i++) {
-      var ab = sol1[i][0] * sol2[0][1 + i];                // a_i · b_i
+      var ab = sol1[i][0] * sol2[0][1 + i] * unit;         // a_i · b_i
       ind[i].push(ab);
       tot += ab;
     }

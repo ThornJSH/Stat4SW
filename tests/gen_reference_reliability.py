@@ -4,7 +4,8 @@
 - 입력 double 값을 분수(Fraction)로 놓고 정확 산술로 계산한다 (공분산 행렬, α, 문항 제외 시 α, 수정된 문항-전체 상관).
   제곱근이 필요한 값(표준편차, 상관)만 Decimal(60자리)로 계산해 float 으로 저장한다.
 - 목록별 결측 제거: 모든 문항이 유효한 사례만 쓴다.
-- Feldt 신뢰구간: (1-α̂)/(1-α) ~ F(n-1, (n-1)(k-1)) 이므로 α ∈ [1-(1-α̂)/F(γ/2), 1-(1-α̂)/F(1-γ/2)]. F 분위수는 scipy.
+- Feldt 신뢰구간: (1-α)/(1-α̂) ~ F(n-1, (n-1)(k-1)) 이므로 α ∈ [1-(1-α̂)·F(1-γ/2), 1-(1-α̂)·F(γ/2)]. F 분위수는 scipy.
+  R 4.3.3 psych 2.4.1 의 alpha.ci(α, n, k, p.val=γ) 출력과 1e-12 안에서 같은 것을 확인했다 (2.2.3까지는 분자·분모가 뒤바뀐 식이었다).
 - scipy 에는 크론바흐 α 가 없어서, 같은 값을 numpy 공분산 공식으로도 계산해 교차 확인한다.
 """
 import json
@@ -83,8 +84,8 @@ def exact(columns, conf=95):
         g = 1 - conf / 100
         df1, df2 = n - 1, (n - 1) * (k - 1)
         a = float(alpha)
-        lo = 1 - (1 - a) / stats.f.ppf(g / 2, df1, df2)
-        hi = 1 - (1 - a) / stats.f.ppf(1 - g / 2, df1, df2)
+        lo = 1 - (1 - a) * stats.f.ppf(1 - g / 2, df1, df2)
+        hi = 1 - (1 - a) * stats.f.ppf(g / 2, df1, df2)
         out["ci"] = {"conf": conf, "lo": float(lo), "hi": float(hi)}
     else:
         out["ci"] = None

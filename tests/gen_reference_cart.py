@@ -12,8 +12,9 @@ scikit-learn 이 설치돼 있지 않아 numpy·순수 파이썬으로 독립 �
 - 가지치기: 약한 고리 g(t) = (R(t) − R(T_t)) / (잎 수 − 1)가 최소인 노드들을 번호 순으로 한꺼번에 접는다 (이미 접힌 조상 아래는 건너뜀).
   부분나무 S_0(전체), S_1, …, S_m(루트), α_k = S_{k−1} → S_k 로 갈 때의 g.
 - 교차검증: 시드 mulberry32 로 인덱스를 Fisher–Yates 섞고 위치 % 폴드 수로 폴드를 정한다. 폴드마다 훈련 사례로 나무를 키우고 자기 부분나무열을 만든 뒤,
-  β_0 = 0, β_k = √(α_k·α_{k+1}), β_m = ∞ 에서 α'_i ≤ β 인 i의 수 j 로 S'_j 를 골라 검증 사례를 예측한다 (범주를 못 본 경우 사례가 많은 쪽 자식, 같으면 왼쪽).
+  β_0 = 0, β_k = √(α_k·α_{k+1}), β_m = ∞ 에서 α'_i ≤ β·(훈련 사례 수/n) 인 i의 수 j 로 S'_j 를 골라 검증 사례를 예측한다 (범주를 못 본 경우 사례가 많은 쪽 자식, 같으면 왼쪽).
   xerror_k = 총 손실/n (분류 0/1, 회귀 제곱오차), se_k = 사례별 손실의 표본 표준편차/√n. 선택: cv = 최소(동점은 작은 나무), cv1se = 최소+se 이하 중 가장 작은 나무.
+  R(t)와 α가 합 단위라, 사례당 위험으로 정의한 벌점(Breiman 외 1984)을 훈련 폴드에 옮기려면 훈련 사례 수만큼 줄여야 한다 (2.2.3까지는 줄이지 않았다).
 """
 import json
 import math
@@ -239,7 +240,7 @@ def cross_validate(X, types, y, mode, C, params, full_alphas, seed, nfold):
         tr = build(X, types, y, mode, C, params, train)
         al, sets, _ = prune_sequence(tr)
         for k, beta in enumerate(bt):
-            j = sum(1 for a in al if a <= beta)
+            j = sum(1 for a in al if a <= beta * len(train) / n)
             for i in test:
                 row = [X[c][i] for c in range(len(X))]
                 losses[k, i] = loss(tr, sets[j], row, y[i], mode)

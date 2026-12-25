@@ -16,7 +16,7 @@ function cmpDeps_() {
       effectIndependent: eff.effectIndependent, effectPaired: eff.effectPaired, effectOneSample: eff.effectOneSample, effectSizeWord: eff.effectSizeWord,
       getVars: data.getVars, splitGroups: data.splitGroups,
       qt: dist.qt, pt: dist.pt, pValueT: dist.pValueT,
-      centralSums: desc.centralSums, leveneTest: asm.leveneTest, pearsonR: rel.pearsonR,
+      centralSums: desc.centralSums, isConstant_: desc.isConstant_, maxAbs_: desc.maxAbs_, leveneTest: asm.leveneTest, pearsonR: rel.pearsonR,
       boxplotBlock: require('./Charts.js').boxplotBlock,
       advIndependentT_: asm.advIndependentT_, advPaired_: asm.advPaired_, advOneSample_: asm.advOneSample_, advAnova_: asm.advAnova_,
       advCorrelation_: asm.advCorrelation_, advAdd_: asm.advAdd_, advAppend_: asm.advAppend_
@@ -25,7 +25,7 @@ function cmpDeps_() {
   return {
     effectIndependent: effectIndependent, effectPaired: effectPaired, effectOneSample: effectOneSample, effectSizeWord: effectSizeWord,
     getVars: getVars, splitGroups: splitGroups, qt: qt, pt: pt, pValueT: pValueT,
-    centralSums: centralSums, leveneTest: leveneTest, pearsonR: pearsonR,
+    centralSums: centralSums, isConstant_: isConstant_, maxAbs_: maxAbs_, leveneTest: leveneTest, pearsonR: pearsonR,
     boxplotBlock: boxplotBlock,
     advIndependentT_: advIndependentT_, advPaired_: advPaired_, advOneSample_: advOneSample_, advAnova_: advAnova_,
     advCorrelation_: advCorrelation_, advAdd_: advAdd_, advAppend_: advAppend_
@@ -135,14 +135,19 @@ function independentT(a, b, conf) {
   return out;
 }
 
+/** x − y. 차이가 모두 같으면(소수의 계산 찌꺼기만 다르면) 똑같은 값으로 맞춰 표준편차가 정확히 0이 되게 한다 */
+function pairDiff_(x, y) {
+  var d = cmpDeps_(), diffs = x.map(function (v, i) { return v - y[i]; });
+  return d.isConstant_(diffs, Math.max(d.maxAbs_(x), d.maxAbs_(y))) ? diffs.map(function () { return diffs[0]; }) : diffs;
+}
+
 /** 대응표본 t검정 (x − y). 두 배열은 같은 사례 순서의 유효한 쌍. */
 function pairedT(x, y, conf) {
-  var diffs = x.map(function (v, i) { return v - y[i]; });
   return {
     x: groupStats_(x),
     y: groupStats_(y),
     corr: cmpDeps_().pearsonR(x, y),
-    test: oneSampleT(diffs, 0, conf)
+    test: oneSampleT(pairDiff_(x, y), 0, conf)
   };
 }
 
@@ -387,8 +392,7 @@ function runTTestPaired(dataset, request) {
     else warnings.push('효과크기를 계산할 수 없습니다 (유효한 쌍이 2개 미만이거나 차이의 표준편차가 0).');
   }
   if (request.options && request.options.assumptions) {
-    var diffs = x.map(function (xv, i) { return xv - y[i]; });
-    d.advAdd_(adv, d.advPaired_(n1 + ' − ' + n2, diffs, v1.scale === 'ordinal' || v2.scale === 'ordinal'));
+    d.advAdd_(adv, d.advPaired_(n1 + ' − ' + n2, pairDiff_(x, y), v1.scale === 'ordinal' || v2.scale === 'ordinal'));
   }
   if (t.t === null) warnings.push('유효한 쌍이 2개 미만이거나 차이의 표준편차가 0이라 검정할 수 없습니다.');
   var dropped = dataset.n - x.length;

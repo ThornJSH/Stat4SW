@@ -4,7 +4,7 @@
 - 계수와 표준오차: numpy 로 독립 구현한 Newton-Raphson (정보행렬의 역행렬). 수렴 뒤 기울기(score)가 0 인지 확인한다.
   (이 도구의 가중 QR 방식과 다른 계산 경로)
 - 모형 적합: 로그가능도, 가능도비 카이제곱(scipy chi2), Cox-Snell, Nagelkerke, McFadden
-- Hosmer-Lemeshow: 예측확률의 10분위(np.quantile 선형 보간) 경계로 (b0, b1], … 나눔, 같은 경계는 합침, df = 집단 수 − 2
+- Hosmer-Lemeshow: 예측확률의 10분위(np.quantile 선형 보간) 경계로 (b0, b1], … 나눔, 같은 경계는 합침, 사례가 0건인 집단은 뺌, df = 남은 집단 수 − 2
 - 분류표: 예측확률 > 절단값 이면 사건
 - AUC: 사건·비사건 쌍을 모두 비교(동점 0.5)하는 전수 계산, DeLong 표준오차는 V10, V01 을 직접 계산
 """
@@ -56,10 +56,13 @@ def hl_test(p, y, g=10):
     groups = []
     for gi in range(ng):
         m = idx == gi
+        if not m.any():
+            continue
         groups.append(dict(n=int(m.sum()), o1=float(y[m].sum()), e1=float(p[m].sum())))
     chi = None
     df = None
     pv = None
+    ng = len(groups)
     if ng >= 3:
         chi = 0.0
         for gr in groups:

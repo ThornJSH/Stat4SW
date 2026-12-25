@@ -57,6 +57,28 @@ function centralSums(values) {
   };
 }
 
+var DESC_SAME_ = 1e-14;
+
+/**
+ * 값이 모두 같은가. size: 차이·편차를 넣을 때 그것을 만든 원래 값의 크기(절댓값의 최댓값), 생략하면 values 의 크기.
+ * 소수는 이진수로 딱 떨어지지 않아 5.3 − 5.0 과 4.4 − 4.1 이 원래 값의 1e-16 배쯤 다르게 나온다. 1e-14 배까지는 같은 값으로 본다
+ * (유효숫자 14자리까지 적은 자료의 진짜 차이는 이보다 크다). 이 기준은 이 프로그램이 정했다.
+ */
+function isConstant_(values, size) {
+  if (!values.length) return true;
+  var lo = values[0], hi = values[0];
+  for (var i = 1; i < values.length; i++) { if (values[i] < lo) lo = values[i]; if (values[i] > hi) hi = values[i]; }
+  if (size === undefined) size = Math.max(Math.abs(lo), Math.abs(hi));
+  return hi - lo <= DESC_SAME_ * size;
+}
+
+/** 절댓값의 최댓값 (빈 배열이면 0) */
+function maxAbs_(values) {
+  var m = 0;
+  for (var i = 0; i < values.length; i++) { var v = Math.abs(values[i]); if (v > m) m = v; }
+  return m;
+}
+
 /** 숫자 배열(결측 제외)의 기술통계. 계산할 수 없는 값은 null. */
 function describeColumn(values) {
   var n = values.length;
@@ -281,6 +303,8 @@ function runDescriptives(dataset, request) {
 if (typeof module !== 'undefined') {
   module.exports = {
     centralSums: centralSums,
+    isConstant_: isConstant_,
+    maxAbs_: maxAbs_,
     describeColumn: describeColumn,
     runFrequencies: runFrequencies,
     runDescriptives: runDescriptives

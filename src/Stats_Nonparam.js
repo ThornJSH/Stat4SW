@@ -8,6 +8,8 @@
 
 var NP_EXACT_MAX_ = 50;       // 정확 p값을 계산하는 표본 크기의 상한
 var NP_MAX_GROUPS_ = 50;
+var NP_DIFF_TOL_ = 1e-14;     // 차이를 낸 두 값의 크기에 견준 비율: 이보다 작은 차이는 소수를 이진수로 적을 때 생긴 찌꺼기로 본다
+var NP_TIE_TOL_ = 5e-11;      // 차이의 절댓값끼리 견주는 비율: 유효숫자 10자리까지 같으면 같은 크기 (미리 계산해 둔 차이 열도 동순위를 찾게)
 
 /** 이름은 파일마다 고유해야 한다 (GAS는 모든 파일이 한 전역 범위). */
 function npDeps_() {
@@ -27,17 +29,21 @@ function npName_(v) { return v.label ? v.label : v.name; }
 
 /* ---------- 순위와 중앙값 ---------- */
 
-/** 평균순위와 동순위 항 Σ(t³ − t) (t: 같은 값의 개수) */
-function npRanks_(values) {
+/**
+ * 평균순위와 동순위 항 Σ(t³ − t) (t: 같은 값의 개수).
+ * tol(값마다의 허용 오차 배열)을 주면 이웃한 두 값의 차이가 두 tol 의 합 이하일 때 같은 값으로 본다.
+ */
+function npRanks_(values, tol) {
   var n = values.length;
   var idx = new Array(n), i;
   for (i = 0; i < n; i++) idx[i] = i;
   idx.sort(function (a, b) { return values[a] - values[b]; });
+  var same = function (p, q) { return tol ? values[q] - values[p] <= tol[p] + tol[q] : values[p] === values[q]; };
   var ranks = new Array(n), tieSum = 0;
   i = 0;
   while (i < n) {
     var j = i;
-    while (j + 1 < n && values[idx[j + 1]] === values[idx[i]]) j++;
+    while (j + 1 < n && same(idx[j], idx[j + 1])) j++;
     var avg = (i + j) / 2 + 1;
     for (var k = i; k <= j; k++) ranks[idx[k]] = avg;
     var t = j - i + 1;
@@ -130,16 +136,22 @@ function signedRankExactCdf_(n, w) {
 }
 
 /**
- * diffs: 차이 값(변수1 − 변수2, 또는 값 − 검정값). 0인 차이는 순위에서 뺀다 (zero_method 'wilcox').
- * Z = (W+ − 기댓값) / 표준편차, W+ 는 양의 차이의 순위합 (양수면 양의 차이가 우세).
+ * 차이 first − second (변수1 − 변수2, 또는 값 − 검정값)의 부호순위 검정. first: 값 배열, second: 같은 길이의 배열 또는 숫자 하나(생략하면 0).
+ * 0인 차이는 순위에서 뺀다 (zero_method 'wilcox'). Z = (W+ − 기댓값) / 표준편차, W+ 는 양의 차이의 순위합 (양수면 양의 차이가 우세).
+ * 60.3 − 60.1 과 55.4 − 55.2 처럼 십진수로 같은 차이는 이진수 뺄셈의 끝자리가 달라도 같은 순위(또는 0)로 본다.
  */
-function signedRank(diffs) {
-  var nonzero = diffs.filter(function (x) { return x !== 0; });
+function signedRank(first, second) {
+  var nonzero = [], tol = [];
+  first.forEach(function (a, i) {
+    var b = Array.isArray(second) ? second[i] : (second || 0), diff = a - b;
+    var residue = b !== 0 ? NP_DIFF_TOL_ * Math.max(Math.abs(a), Math.abs(b)) : 0;    // 0을 빼면 찌꺼기가 없다
+    if (Math.abs(diff) > residue) { nonzero.push(diff); tol.push(residue + NP_TIE_TOL_ * Math.abs(diff)); }
+  });
   var n = nonzero.length;
-  var r = { total: diffs.length, n: n, nZero: diffs.length - n, nPos: 0, nNeg: 0, wPlus: null, wMinus: null,
+  var r = { total: first.length, n: n, nZero: first.length - n, nPos: 0, nNeg: 0, wPlus: null, wMinus: null,
     meanPos: null, meanNeg: null, z: null, p: null, pExact: null, effect: null, ties: false };
   if (n === 0) return r;
-  var rk = npRanks_(nonzero.map(function (x) { return Math.abs(x); }));
+  var rk = npRanks_(nonzero.map(function (x) { return Math.abs(x); }), tol);
   var wPlus = 0, wMinus = 0, i;
   for (i = 0; i < n; i++) {
     if (nonzero[i] > 0) { wPlus += rk.ranks[i]; r.nPos++; } else { wMinus += rk.ranks[i]; r.nNeg++; }
@@ -374,12 +386,12 @@ function runWilcoxonPaired(dataset, request) {
   var opt = request.options || {};
   var n1 = npName_(v1), n2 = npName_(v2);
 
-  var x = [], y = [], diffs = [];
+  var x = [], y = [];
   for (var i = 0; i < dataset.n; i++) {
     var a = dataset.data[v1.name][i], b = dataset.data[v2.name][i];
-    if (a !== null && b !== null) { x.push(a); y.push(b); diffs.push(a - b); }
+    if (a !== null && b !== null) { x.push(a); y.push(b); }
   }
-  var r = signedRank(diffs);
+  var r = signedRank(x, y);
   var warnings = [];
   if (r.z === null) warnings.push('순위를 매길 수 있는 쌍이 없거나(모두 차이가 0) 변동이 없어 검정할 수 없습니다.');
   var dropped = dataset.n - x.length;
@@ -416,7 +428,7 @@ function runWilcoxonOne(dataset, request) {
   vars.forEach(function (v) {
     var name = npName_(v);
     var values = dataset.data[v.name].filter(function (x) { return x !== null; });
-    var r = signedRank(values.map(function (x) { return x - mu; }));
+    var r = signedRank(values, mu);
     if (r.z === null) warnings.push('"' + name + '": 검정값과 다른 값이 없거나 변동이 없어 검정할 수 없습니다.');
     descRows.push({ name: name, n: values.length, median: npMedian_(values) });
     rankRows = rankRows.concat(npRankRows_(name, { neg: '검정값보다 작음', pos: '검정값보다 큼', tie: '검정값과 같음' }, r));

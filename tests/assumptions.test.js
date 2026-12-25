@@ -190,13 +190,13 @@ test('runLevene: 종속변수 여러 개, 끝까지 렌더링', () => {
 
 const lilRef = JSON.parse(fs.readFileSync(path.join(__dirname, 'reference', 'lilliefors.json'), 'utf8'));
 
-test('lillieforsTest: statsmodels lilliefors(table) 기준값 — D, 유의확률 (표 안은 보간, 표 위쪽 끝은 .001 이하)', () => {
+test('lillieforsTest: D 와 유의확률의 기준값 (표에 있는 크기는 statsmodels, 그 사이 크기는 1/√n 보간과 모의실험, 표 위쪽 끝은 .001 이하)', () => {
   assert.equal(lilRef.cases.length, 11);
   lilRef.cases.forEach(c => {
     const r = A.lillieforsTest(c.values);
     assert.equal(r.n, c.n);
     assert.ok(Math.abs(r.d - c.d) < 1e-12, c.name + ' D ' + r.d + ' vs ' + c.d);
-    if (c.ptype === 'table') assert.ok(relErr(r.p, c.p) < 1e-9, c.name + ' p ' + r.p + ' vs ' + c.p);
+    if (c.ptype === 'table' || c.ptype === 'between') assert.ok(relErr(r.p, c.p) < 1e-9, c.name + ' p ' + r.p + ' vs ' + c.p);
     else if (c.ptype === 'tail') assert.ok(r.p > 0 && r.p <= 0.001, c.name + ' 위쪽 끝 p ' + r.p);
     else assert.equal(r.p, 0.99);
   });

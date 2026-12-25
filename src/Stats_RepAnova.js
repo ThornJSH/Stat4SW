@@ -20,16 +20,26 @@ function repDeps_() {
   if (typeof module !== 'undefined') {
     var data = require('./Data.js');
     var dist = require('./Distributions.js');
+    var desc = require('./Stats_Descriptive.js');
     return {
-      getVars: data.getVars, compareValues_: data.compareValues_, pf: dist.pf, qt: dist.qt, pt: dist.pt, pchisq: dist.pchisq,
+      getVars: data.getVars, compareValues_: data.compareValues_, isConstant_: desc.isConstant_, maxAbs_: desc.maxAbs_, pf: dist.pf, qt: dist.qt, pt: dist.pt, pchisq: dist.pchisq,
       leveneTest: require('./Stats_Assumptions.js').leveneTest, lineChartBlock: require('./Charts.js').lineChartBlock
     };
   }
-  return { getVars: getVars, compareValues_: compareValues_, pf: pf, qt: qt, pt: pt, pchisq: pchisq, leveneTest: leveneTest, lineChartBlock: lineChartBlock };
+  return { getVars: getVars, compareValues_: compareValues_, isConstant_: isConstant_, maxAbs_: maxAbs_, pf: pf, qt: qt, pt: pt, pchisq: pchisq, leveneTest: leveneTest, lineChartBlock: lineChartBlock };
 }
 
 var REP_MAX_VARS_ = 12;
 var REP_MAX_GROUPS_ = 10;
+/**
+ * 측정 사이의 차이가 (idx 의) 사람들에게 모두 같은가: 그러면 오차가 정확히 0이다. 소수 자료의 계산 찌꺼기(1e-16 배쯤)로 0보다 커지는 것을 막는다.
+ * columns: 측정별 값 배열, idx: 볼 사람 번호, size: 모든 측정값의 절댓값 최댓값
+ */
+function repSameDiff_(columns, idx, size) {
+  var d = repDeps_();
+  return columns.slice(1).every(function (col) { return d.isConstant_(idx.map(function (i) { return col[i] - columns[0][i]; }), size); });
+}
+
 function repName_(v) { return v.label ? v.label : v.name; }
 var REP_F3_ = { type: 'fixed', digits: 3 };
 
@@ -79,7 +89,8 @@ function repeatedAnova(columns, conf) {
     r.sds.push(Math.sqrt(ss / (n - 1)));
   }
   var ssErr = ssTotal - ssTime - ssSubj;
-  if (ssErr < 0) ssErr = 0;
+  var same = repSameDiff_(columns, columns[0].map(function (_, s0) { return s0; }), Math.max.apply(null, columns.map(d.maxAbs_)));
+  if (ssErr < 0 || same) ssErr = 0;
   r.ssTime = ssTime; r.ssSubj = ssSubj; r.ssErr = ssErr; r.ssTotal = ssTotal;
   r.msTime = ssTime / r.dfTime; r.msErr = ssErr / r.dfErr;
   r.pEta2 = ssTime + ssErr > 0 ? ssTime / (ssTime + ssErr) : null;
@@ -105,6 +116,7 @@ function repeatedAnova(columns, conf) {
   }
   var CS = C.map(function (cr) { return S[0].map(function (_, c2) { var s2 = 0; for (var q = 0; q < k; q++) s2 += cr[q] * S[q][c2]; return s2; }); });
   var Sig = CS.map(function (row2) { return C.map(function (cr) { var s3 = 0; for (var q = 0; q < k; q++) s3 += row2[q] * cr[q]; return s3; }); });
+  if (same) Sig = Sig.map(function (row3) { return row3.map(function () { return 0; }); });
   var tr = 0, tr2 = 0;
   for (a = 0; a < p1; a++) { tr += Sig[a][a]; for (b = 0; b < p1; b++) tr2 += Sig[a][b] * Sig[b][a]; }
   if (tr > 0 && tr2 > 0) {
@@ -147,6 +159,7 @@ function repPairwise_(columns, conf) {
       var dm2 = 0, ssd = 0;
       for (t = 0; t < n; t++) dm2 += (columns[i][t] - columns[j][t]) / n;
       for (t = 0; t < n; t++) { var df0 = columns[i][t] - columns[j][t] - dm2; ssd += df0 * df0; }
+      if (d.isConstant_(columns[i].map(function (v, s1) { return v - columns[j][s1]; }), Math.max(d.maxAbs_(columns[i]), d.maxAbs_(columns[j])))) ssd = 0;
       var se = n > 1 ? Math.sqrt(ssd / (n - 1)) / Math.sqrt(n) : 0;
       var pr = { i: i, j: j, diff: dm2, se: se, t: null, df: n - 1, p: null, pAdj: null, lo: null, hi: null };
       if (se > 0) {
@@ -284,7 +297,12 @@ function mixedAnova(columns, gidx, g) {
   for (h = 0; h < g; h++) wh[h] /= nh[h];
   var ssGroup = 0, ssErrB = 0, muW = 0;
   for (h = 0; h < g; h++) { ssGroup += nh[h] * (wh[h] - wAll) * (wh[h] - wAll); muW += wh[h] / g; }
-  for (i = 0; i < N; i++) ssErrB += (w[i] - wh[gidx[i]]) * (w[i] - wh[gidx[i]]);
+  // 사람 평균이 집단 안에서 모두 같으면 개체-간 편차가 0, 측정 사이의 차이가 모두 같으면 개체-내 편차가 0 (소수의 계산 찌꺼기를 없앤다)
+  var size = Math.max.apply(null, columns.map(d.maxAbs_)), members = nh.map(function () { return []; });
+  for (i = 0; i < N; i++) members[gidx[i]].push(i);
+  var sameB = members.map(function (mem) { return d.isConstant_(mem.map(function (s0) { return w[s0]; }), size * Math.sqrt(k)); });
+  var sameW = members.map(function (mem) { return repSameDiff_(columns, mem, size); });
+  for (i = 0; i < N; i++) if (!sameB[gidx[i]]) ssErrB += (w[i] - wh[gidx[i]]) * (w[i] - wh[gidx[i]]);
   var dfEb = N - g, msErrB = ssErrB / dfEb;
   var ssIntB = g * g * muW * muW / inv;
   var Fb = function (ss, df) { return msErrB > 0 ? (ss / df) / msErrB : null; };
@@ -318,7 +336,7 @@ function mixedAnova(columns, gidx, g) {
     for (h = 0; h < g; h++) { mu += zbar[h][c] / g; ssTG += nh[h] * (zbar[h][c] - zw[c]) * (zbar[h][c] - zw[c]); }
     ssTime += g * g * mu * mu / inv;
   }
-  var res = Z.map(function (z, s2) { return z.map(function (v, c2) { return v - zbar[gidx[s2]][c2]; }); });
+  var res = Z.map(function (z, s2) { return z.map(function (v, c2) { return sameW[gidx[s2]] ? 0 : v - zbar[gidx[s2]][c2]; }); });
   res.forEach(function (rw) { rw.forEach(function (v) { ssErrW += v * v; }); });
   var dfEw = dfEb * p;
   var msErrW = ssErrW / dfEw;
