@@ -97,14 +97,18 @@ function distCovariance_(cols) {
   return { C: C, means: means };
 }
 
-/** 공분산 행렬의 역행렬 (촐레스키). 특이하면 null */
+/**
+ * 공분산 행렬의 역행렬 (촐레스키). 특이하면 null.
+ * 촐레스키의 특이 판정은 가장 큰 분산에 견주므로 열의 크기를 비슷하게 맞춰 푼다(원 단위 금액과 5점 척도). 2의 거듭제곱으로 나눠 반올림이 생기지 않는다.
+ */
 function distInverse_(C) {
   var d = distDeps_(), k = C.length, id = [], i;
+  var s = C.map(function (r, j) { return r[j] > 0 ? Math.pow(2, Math.round(Math.log(r[j]) / Math.LN2 / 2)) : 1; });
   for (i = 0; i < k; i++) { var e = new Array(k).fill(0); e[i] = 1; id.push(e); }
-  var cols = d.choleskySolve_(C, id);
+  var cols = d.choleskySolve_(C.map(function (r, a) { return r.map(function (v, b) { return v / s[a] / s[b]; }); }), id);
   if (!cols) return null;
   var inv = [];
-  for (i = 0; i < k; i++) inv.push(cols.map(function (c) { return c[i]; }));
+  for (i = 0; i < k; i++) inv.push(cols.map(function (c, j) { return c[i] / s[i] / s[j]; }));
   return inv;
 }
 

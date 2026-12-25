@@ -278,3 +278,20 @@ test('Šidák 사후검정: 두 평균이 똑같아도 멈추지 않고 유의�
   assert.equal(rows[0].p, 1);                                                     // R emmeans(adjust = "sidak") 도 1
   assert.ok(near(rows[1].p, 1 - Math.pow(1 - p1, 3), 1e-9) && rows[1].p === rows[2].p);
 });
+
+/* ---------- 마할라노비스 거리: 원 단위 금액 ---------- */
+
+test('마할라노비스 거리는 원 단위 금액에서도 계산되고 단위와 무관하다', () => {
+  const D = require('../src/Stats_Distance.js');
+  const inc = [2150, 3320, 1870, 4410, 2980, 3650, 2240, 5120, 3070, 2760, 3910, 1990], sat = [3, 4, 2, 4, 5, 3, 2, 5, 3, 1, 4, 3];
+  const n = inc.length, mean = v => v.reduce((a, b) => a + b, 0) / n, a = inc.map(v => v - mean(inc)), b = sat.map(v => v - mean(sat));
+  const dot = (u, v) => u.reduce((t, x, i) => t + x * v[i], 0), va = dot(a, a) / (n - 1), vb = dot(b, b) / (n - 1), r = dot(a, b) / (n - 1) / Math.sqrt(va * vb);
+  [1, 1e4, 1e8, 1e-6].forEach(k => {                        // 변수 2개의 닫힌 식: (z1² − 2r·z1·z2 + z2²) / (1 − r²)
+    const res = D.mahalanobisD2([inc.map(v => v * k), sat]);
+    res.d2.forEach((d2, i) => {
+      const z1 = a[i] / Math.sqrt(va), z2 = b[i] / Math.sqrt(vb);
+      assert.ok(near(d2, (z1 * z1 - 2 * r * z1 * z2 + z2 * z2) / (1 - r * r), 1e-9), `단위 ${k} 사례 ${i}`);
+    });
+    assert.ok(D.mahalanobisD2([inc.map(v => v * k), sat, inc.map((v, i) => v * k + sat[i] * k)]).singular, '겹치는 변수');
+  });
+});
