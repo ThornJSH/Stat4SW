@@ -1,4 +1,4 @@
-var APP_VERSION = '2.2.4';
+var APP_VERSION = '2.2.5';
 
 // 새 버전과 업데이트 방법을 알리는 페이지(GitHub 릴리스) 주소. 비어 있으면 정보 화면에 링크 대신 안내 문구가 나온다.
 var RELEASES_URL_ = 'https://github.com/ThornJSH/Stat4SW/releases/latest';
