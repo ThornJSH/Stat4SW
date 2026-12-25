@@ -8,7 +8,9 @@
  *
  * 편상관(통제변수 칸을 채운 경우): 통제변수 Z 의 선형 영향을 뺀 상관. 상관행렬에서 Σ = R_vv − R_vz R_zz⁻¹ R_zv 를 구해
  * r_ij·Z = Σ_ij/√(Σ_ii Σ_jj). 유의확률은 t = r√(df/(1 − r²)), df = N − 2 − (통제변수 수). Fisher z 신뢰구간은 SE = 1/√(N − 통제변수 수 − 3).
- * 스피어만은 모든 변수를 순위(동순위 평균)로 바꾼 뒤 같은 계산. 결측은 항상 목록별 제거.
+ * 스피어만은 모든 변수를 순위(동순위 평균)로 바꾼 뒤 같은 계산이고, 신뢰구간의 SE 만 √((1 + r²/2)/(N − 통제변수 수 − 3)) 이다
+ * (Bonett & Wright 2000 의 단순 스피어만 상관 식 √((1 + r²/2)/(N − 3)); 편상관에서 통제변수 수를 더 빼는 것은 이 프로그램이 정한 것이고
+ * 모의실험으로 포함률을 확인했다. 2.2.2 까지는 피어슨의 SE 를 써서 구간이 좁았다). 결측은 항상 목록별 제거.
  */
 
 /** 이름은 파일마다 고유해야 한다 (GAS는 모든 파일이 한 전역 범위). */
@@ -227,7 +229,7 @@ function relInvert_(A) {
  * 반환: { n, c, df, r0 (통제 전 상관 행렬), r (편상관 행렬), p, lo, hi } 또는 { constant: 'var'|'ctrl', index } / { collinear: true }
  * 분산이 통제변수로 완전히 설명되는 변수가 있으면 그 변수의 편상관은 null.
  */
-function partialCorrelation(varCols, ctrlCols, conf) {
+function partialCorrelation(varCols, ctrlCols, conf, rank) {
   var d = relDeps_();
   var k = varCols.length, c = ctrlCols.length, n = varCols[0].length, m = k + c, i, j, t;
   var cols = varCols.concat(ctrlCols);
@@ -280,7 +282,7 @@ function partialCorrelation(varCols, ctrlCols, conf) {
       out.r[i][j] = r;
       if (df >= 1) out.p[i][j] = Math.abs(r) === 1 ? 0 : d.pValueT(r * Math.sqrt(df / (1 - r * r)), df);
       if (zc !== null && Math.abs(r) < 1) {
-        var z = Math.atanh(r), se = 1 / Math.sqrt(n - c - 3);
+        var z = Math.atanh(r), se = Math.sqrt((rank ? 1 + r * r / 2 : 1) / (n - c - 3));
         out.lo[i][j] = Math.tanh(z - zc * se); out.hi[i][j] = Math.tanh(z + zc * se);
       }
     }
@@ -318,7 +320,7 @@ function runPartialCorrelation_(dataset, request) {
     var rank = m.key === 'spearman';
     var vc = vars.map(function (v) { return rank ? rankAverage_(sel.columns[v.name]) : sel.columns[v.name]; });
     var cc = ctrls.map(function (v) { return rank ? rankAverage_(sel.columns[v.name]) : sel.columns[v.name]; });
-    var res = partialCorrelation(vc, cc, conf);
+    var res = partialCorrelation(vc, cc, conf, rank);
     if (res.constant) throw new Error('변수 "' + relName_(res.constant === 'var' ? vars[res.index] : ctrls[res.index]) + '"의 값이 모두 같아 편상관을 계산할 수 없습니다.');
     if (res.collinear) throw new Error('통제변수들이 서로 선형결합이라(거의 같은 정보) 편상관을 계산할 수 없습니다. 같은 정보를 담은 통제변수를 하나 빼 보세요.');
     var label = rank ? '스피어만 순위 편상관' : '피어슨 편상관';
@@ -363,7 +365,7 @@ function runPartialCorrelation_(dataset, request) {
       type: 'table', caption: label + ': 통제 전 → 통제 후 비교',
       columns: ccols, rows: cRows,
       notes: ['"통제 전 상관"은 같은 ' + n + '건으로 구한 단순 상관이다. 편상관이 통제 전보다 0에 가까워지면 통제변수가 두 변수의 관계를 상당 부분 설명(또는 매개)한다는 뜻이고, 부호가 바뀌거나 커지면 억제 효과이다. 인과의 증거는 아니다.']
-        .concat(opt.ci ? ['신뢰구간은 Fisher z 변환(표준오차 1/√(N − 통제변수 수 − 3))으로 구했다.'] : [])
+        .concat(opt.ci ? [rank ? '신뢰구간은 Fisher z 변환에 스피어만용 표준오차 √((1 + r²/2)/(N − 통제변수 수 − 3))을 써서 구했다 (Bonett & Wright 2000의 단순 상관 식에서 통제변수 수를 더 뺀 것으로, 편상관에 맞춘 부분은 이 프로그램이 정했다).' : '신뢰구간은 Fisher z 변환(표준오차 1/√(N − 통제변수 수 − 3))으로 구했다.'] : [])
     });
     // 통제 후 잔차 산점도
     if (opt.scatter) {

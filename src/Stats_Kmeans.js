@@ -268,7 +268,7 @@ function runKmeans(dataset, request) {
         type: 'table', caption: '군집 수 판단 보조 (k = 2~' + maxK + ')',
         columns: [{ key: 'k', label: '군집 수', format: { type: 'int' } }, { key: 'wss', label: '군집 내 제곱합', format: F3 }, { key: 'explained', label: '설명 비율', format: F3 }, { key: 'sil', label: '평균 실루엣', format: F3 }],
         rows: eRows,
-        notes: ['굵은 줄이 선택한 군집 수이다. 군집 내 제곱합이 급격히 꺾이는 지점(엘보)과 평균 실루엣이 큰 군집 수를 참고한다 (실루엣 0.5 이상이면 구조가 뚜렷, 0.25 미만이면 약함). 정답이 있는 것은 아니고 해석 가능성도 함께 본다.' +
+        notes: ['굵은 줄이 선택한 군집 수이다. 군집 내 제곱합이 급격히 꺾이는 지점(엘보)과 평균 실루엣이 큰 군집 수를 참고한다 (평균 실루엣의 어림 기준, Kaufman & Rousseeuw 1990: 0.71 이상 강한 구조, 0.51~0.70 합리적인 구조, 0.26~0.50 약한 구조, 0.25 이하 뚜렷한 구조 없음). 정답이 있는 것은 아니고 해석 가능성도 함께 본다.' +
           (sil ? '' : ' 사례가 ' + KM_SIL_MAX_N_ + '건을 넘어 실루엣은 계산하지 않았다.')]
       });
       blocks.push(d.lineChartBlock('군집 수와 군집 내 제곱합 (엘보 그림)', '군집 수', '군집 내 제곱합', [{ label: '군집 내 제곱합', points: pts }]));

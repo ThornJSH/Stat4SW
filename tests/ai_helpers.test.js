@@ -121,9 +121,14 @@ test('용어 사전 1.3.1: 값을 읽는 법(AUC, ICC, 실루엣, ω², SMD, 조
   assert.match(rd('AUC', '0.95'), /매우 좋습니다/);
   assert.match(rd('ICC(2,1)', '0.80'), /좋은 일관성/);
   assert.match(rd('ICC(2,1)', '0.40'), /낮은 일관성/);
-  assert.match(rd('평균 실루엣', '0.62'), /뚜렷합니다/);
-  assert.match(rd('평균 실루엣', '0.30'), /뚜렷하지 않습니다/);
-  assert.match(rd('평균 실루엣', '0.10'), /약합니다/);
+  // Kaufman & Rousseeuw(1990): .71 이상 강함, .51~.70 합리적, .26~.50 약함, .25 이하 뚜렷한 구조 없음
+  assert.match(rd('평균 실루엣', '0.710'), /강한 군집 구조/);
+  assert.match(rd('평균 실루엣', '0.700'), /합리적인 군집 구조/);
+  assert.match(rd('평균 실루엣', '0.62'), /합리적인 군집 구조/);
+  assert.match(rd('평균 실루엣', '0.500'), /약한 구조/);
+  assert.match(rd('평균 실루엣', '0.30'), /약한 구조/);
+  assert.match(rd('평균 실루엣', '0.250'), /뚜렷한 군집 구조가 없습니다/);
+  assert.match(rd('평균 실루엣', '0.10'), /뚜렷한 군집 구조가 없습니다/);
   assert.match(rd('ω² (오메가제곱)', '0.08'), /8%.*중간/);
   assert.match(rd('SMD (후)', '-0.05'), /0\.1 미만/);
   assert.match(rd('SMD (후)', '0.25'), /0\.1 이상/);

@@ -115,3 +115,11 @@ test('runMcnemar: 3범주 이상이면 행 단위 자료에서 Stuart–Maxwell 
   assert.ok(nochange.warnings.some(w => w.includes('하나도 없어')));
   assert.equal(table(nochange, 'Stuart–Maxwell·Bowker').rows[0].chi2, null);
 });
+
+test('mcnemarTest: 두 방향의 수가 같으면 연속성 수정을 하지 않아 카이제곱 0, 유의확률 1 (2.2.3, R mcnemar.test 와 같은 규칙)', () => {
+  const t = M.mcnemarTest(10, 4, 4, 10, 95);
+  assert.deepEqual([t.chi2, t.chiP, t.exactP], [0, 1, 1]);
+  assert.equal(M.mcnemarTest(10, 5, 4, 10, 95).chi2, 0);
+  assert.ok(near(M.mcnemarTest(10, 9, 4, 10, 95).chi2, 16 / 13, 1e-14));
+  assert.deepEqual([M.mcnemarTest(3, 0, 0, 3, 95).chi2, M.mcnemarTest(3, 0, 0, 3, 95).chiP], [null, null]);
+});

@@ -361,3 +361,38 @@ test('값 목록(getValueSummaries): 분석 창이 사건 값·기준 범주를 
   if (out['성과점수'].truncated) assert.deepEqual(out['성과점수'].values, []);          // 값이 너무 많으면 목록을 주지 않는다
   assert.throws(() => { ctx.__names = ['없는변수']; vm.runInContext('getValueSummaries(__names)', ctx); }, /찾을 수 없습니다/);
 });
+
+/* ---------- AUC = .5 검정의 동순위 보정 (2.2.3) ---------- */
+
+const rocDeps = { qnorm: dist.qnorm, pnorm: dist.pnorm };
+
+test('rocAnalysis: AUC = .5 검정이 Mann–Whitney 검정의 점근 유의확률과 같다 (예측확률이 같은 사례가 많을 때)', () => {
+  const N = require('../src/Stats_Nonparam.js');
+  // 이분형 독립변수 하나: 사건 60명 중 35명, 비사건 60명 중 24명이 해당. 보정 전 .0832, 보정 후 .0455
+  const y = [], p = [];
+  for (let i = 0; i < 60; i++) { y.push(1); p.push(i < 35 ? 0.6 : 0.4); y.push(0); p.push(i < 24 ? 0.6 : 0.4); }
+  const roc = L.rocAnalysis(p, y, 95, rocDeps);
+  assert.ok(Math.abs(roc.auc - (35 / 60 * 36 / 60 + 0.5 * (35 / 60 * 24 / 60 + 25 / 60 * 36 / 60))) < 1e-14);
+  assert.ok(Math.abs(roc.p - 0.0455) < 5e-5, String(roc.p));
+  const sets = [[p, y]];
+  ref.cases.forEach(c => { const f = c.expected.probs; sets.push([f, c.input.y], [f.map(v => Math.round(v * 5) / 5), c.input.y]); });
+  sets.forEach(([pp, yy]) => {
+    const mw = N.mannWhitney(pp.filter((_, i) => yy[i] === 1), pp.filter((_, i) => yy[i] === 0));
+    assert.ok(near(L.rocAnalysis(pp, yy, 95, rocDeps).p, mw.p, 1e-9));
+  });
+  assert.equal(L.rocAnalysis([0.5, 0.5, 0.5, 0.5], [1, 0, 1, 0], 95, rocDeps).p, null);
+});
+
+test('rocAnalysis: 귀무분산이 순열로 모두 세어 구한 AUC의 분산과 같다', () => {
+  const p = [0.1, 0.1, 0.1, 0.3, 0.3, 0.5, 0.5, 0.5, 0.5, 0.9], n = p.length, m = 4;
+  let k = 0, s = 0, first = null;
+  for (let mask = 0; mask < 1 << n; mask++) {
+    const y = p.map((_, i) => (mask >> i) & 1);
+    if (y.reduce((a, b) => a + b, 0) !== m) continue;
+    const roc = L.rocAnalysis(p, y, 95, rocDeps);
+    s += (roc.auc - 0.5) ** 2; k++;
+    if (!first && roc.auc > 0.6) first = roc;
+  }
+  assert.equal(k, 210);
+  assert.ok(near(first.p, 2 * dist.pnorm((first.auc - 0.5) / Math.sqrt(s / k), false), 1e-9));
+});

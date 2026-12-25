@@ -5,7 +5,7 @@
  * - McNemar에서는 작은 값을 0, 큰 값을 1(양성)로 본다.
  * - 표: a = (전 0, 후 0), b = (전 0, 후 1), c = (전 1, 후 0), d = (전 1, 후 1). 검정에는 값이 바뀐 쌍(불일치 쌍 b, c)만 쓴다.
  * - 정확 유의확률(양측): 불일치 쌍 n = b + c 에 대해 min(1, 2·P(X ≤ min(b, c))), X ~ Binomial(n, 0.5).
- * - 카이제곱(연속성 수정) = (|b − c| − 1)² / (b + c), 자유도 1. 불일치 쌍이 25건 이상이면 점근 근사도 쓸 만하다.
+ * - 카이제곱(연속성 수정, Edwards 1948) = (|b − c| − 1)² / (b + c), 자유도 1. b = c 이면 수정하지 않아 0 이다 (R 의 mcnemar.test 와 같은 규칙). 불일치 쌍이 25건 이상이면 점근 근사도 쓸 만하다.
  * - 양성 비율의 변화 (b − c)/n 의 Wald 신뢰구간: ± z·√(b + c − (b − c)²/n)/n. 오즈비 b/c 의 정확 신뢰구간은
  *   불일치 쌍 중 b 의 비율에 Clopper–Pearson 구간을 구한 뒤 π/(1 − π) 로 바꾼다.
  */
@@ -55,7 +55,7 @@ function mcnemarTest(a, b, c, d, conf) {
   var n = a + b + c + d, nd = b + c;
   var res = { n: n, nd: nd, exactP: mcnemarExactP(b, c), chi2: null, chiP: null, diff: null, diffLo: null, diffHi: null, odds: null, oddsLo: null, oddsHi: null };
   if (nd > 0) {
-    res.chi2 = Math.pow(Math.abs(b - c) - 1, 2) / nd;
+    res.chi2 = b === c ? 0 : Math.pow(Math.abs(b - c) - 1, 2) / nd;
     res.chiP = dep.pchisq(res.chi2, 1, false);
   }
   if (n > 0) {
@@ -271,7 +271,7 @@ function runMcnemar(dataset, request) {
       { key: 'chi2', label: '카이제곱(연속성 수정)', format: F3 }, { key: 'df', label: '자유도', format: { type: 'int' } }, { key: 'chiP', label: '점근 유의확률', format: { type: 'pvalue' } }
     ],
     rows: [{ _bold: true, n: t.n, nd: t.nd, exactP: t.exactP, chi2: t.chi2, df: t.nd > 0 ? 1 : null, chiP: t.chiP }],
-    notes: ['정확 유의확률은 값이 바뀐 쌍이 ' + L0 + '→' + L1 + ' 방향과 반대 방향으로 같은 확률(0.5)로 일어난다는 가정의 이항 검정이다. 값이 바뀐 쌍이 25건 미만이면 정확 유의확률을 보고, 많으면 점근 유의확률도 비슷하다.']
+    notes: ['정확 유의확률은 값이 바뀐 쌍이 ' + L0 + '→' + L1 + ' 방향과 반대 방향으로 같은 확률(0.5)로 일어난다는 가정의 이항 검정이다. 값이 바뀐 쌍이 25건 미만이면 정확 유의확률을 보고, 많으면 점근 유의확률도 비슷하다. 카이제곱은 두 방향의 차이에서 1을 빼는 연속성 수정(Edwards 1948)을 한 값이고, 두 방향의 수가 같으면 수정하지 않아 0이다.']
   });
   blocks.push({
     type: 'table', caption: '변화 요약',

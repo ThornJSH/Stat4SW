@@ -83,7 +83,10 @@ def roc(p, y, conf):
     auc = float(v10.mean())
     se = float(np.sqrt(v10.var(ddof=1) / m + v01.var(ddof=1) / q))
     z = stats.norm.ppf(1 - (1 - conf / 100) / 2)
-    se0 = np.sqrt((m + q + 1) / (12 * m * q))
+    # AUC = .5 검정: Mann-Whitney U 의 동순위 보정 분산 (예측확률이 같은 사례 t 개마다 t^3 - t)
+    N = m + q
+    t = np.unique(p, return_counts=True)[1].astype(float)
+    se0 = np.sqrt(((N + 1) - (t ** 3 - t).sum() / (N * (N - 1))) / (12 * m * q))
     pv = float(2 * stats.norm.sf(abs((auc - 0.5) / se0)))
     return dict(auc=auc, se=se, lo=float(max(0, auc - z * se)), hi=float(min(1, auc + z * se)), p=pv)
 

@@ -27,7 +27,7 @@ test('partialCorrelation: pingouin·numpy 두 경로가 서로 일치한 기준�
     ['pearson', 'spearman'].forEach(method => {
       const rank = method === 'spearman';
       const vc = c.V.map(col => rank ? Rel.rankAverage_(col) : col), cc = c.C.map(col => rank ? Rel.rankAverage_(col) : col);
-      const res = Rel.partialCorrelation(vc, cc, c.conf);
+      const res = Rel.partialCorrelation(vc, cc, c.conf, rank);
       const e = c[method], w = `${c.name} ${method}`;
       assert.equal(res.df, e.df);
       assert.equal(res.n, c.n);
@@ -127,4 +127,18 @@ test('runCorrelation(통제변수): 입력 검증과 계산 불가 경우', () =
   assert.ok(Number.isNaN(table(rex, '피어슨 편상관 행렬').rows[0].c1));
   const txt = Data.buildDataset([['x', 'y', 'z'], [1, 2, 'a'], [2, 1, 'b'], [3, 5, 'c'], [4, 3, 'd'], [5, 6, 'e']], [{ name: 'z', label: '', scale: 'ordinal', valueLabels: {}, missing: [] }]);
   assert.throws(() => Rel.runCorrelation(txt, { vars: ['x', 'y'], controls: ['z'], options: { pearson: true } }), /숫자가 아닌 값/);
+});
+
+test('partialCorrelation: 스피어만의 신뢰구간은 Bonett & Wright(2000)의 표준오차를 쓴다 (2.2.3)', () => {
+  const c = ref.cases[4];
+  const vc = c.V.map(Rel.rankAverage_), cc = c.C.map(Rel.rankAverage_);
+  const s = Rel.partialCorrelation(vc, cc, 95, true), p = Rel.partialCorrelation(vc, cc, 95);
+  const r = s.r[0][1], half = x => Math.atanh(x.hi[0][1]) - Math.atanh(x.r[0][1]);
+  assert.equal(r, p.r[0][1]);
+  assert.equal(s.p[0][1], p.p[0][1]);
+  assert.ok(near(half(s) / half(p), Math.sqrt(1 + r * r / 2), 1e-9));
+  const res = Rel.runCorrelation(dsOf(c), { vars: c.vnames, controls: c.cnames, options: { pearson: true, spearman: true, ci: true } });
+  const cmp = k => table(res, k + ' 편상관: 통제 전');
+  assert.ok(near(cmp('스피어만 순위').rows[0].lo, c.spearman.lo[0][1], 1e-7) && near(cmp('피어슨').rows[0].lo, c.pearson.lo[0][1], 1e-7));
+  assert.ok(cmp('스피어만 순위').notes.some(x => x.includes('Bonett & Wright')) && !cmp('피어슨').notes.some(x => x.includes('Bonett')));
 });

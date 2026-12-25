@@ -2,7 +2,7 @@
 
 실행: py -3.12 tests/gen_reference_mcnemar.py
 - 정확 유의확률(양측): scipy.stats.binomtest(min(b, c), b + c, 0.5).pvalue
-- 카이제곱(연속성 수정) (|b − c| − 1)² / (b + c), 자유도 1, p = chi2.sf
+- 카이제곱(연속성 수정, Edwards 1948) (|b − c| − 1)² / (b + c), 자유도 1, p = chi2.sf. b = c 이면 수정하지 않아 0 (R mcnemar.test 와 같음)
 - 양성(큰 값) 비율의 변화 (b − c)/n 와 Wald 신뢰구간 ± z·√(b + c − (b − c)²/n)/n
 - 오즈비 b/c 의 정확 신뢰구간: 불일치 쌍 중 b 의 비율 π 에 Clopper–Pearson (scipy.stats.beta.ppf) 후 π/(1 − π)
 표 모양: a = (전 작은 값, 후 작은 값), b = (전 작은 값, 후 큰 값), c = (전 큰 값, 후 작은 값), d = (전 큰 값, 후 큰 값)
@@ -28,7 +28,7 @@ def case(name, a, b, c, d, lo_code=0, hi_code=1, conf=95):
     before = [before[i] for i in order]
     after = [after[i] for i in order]
     exact = float(stats.binomtest(min(b, c), nd, 0.5).pvalue) if nd > 0 else 1.0
-    chi2 = (abs(b - c) - 1) ** 2 / nd if nd > 0 else None
+    chi2 = (0.0 if b == c else (abs(b - c) - 1) ** 2 / nd) if nd > 0 else None
     chi_p = float(stats.chi2.sf(chi2, 1)) if nd > 0 else None
     diff = (b - c) / n
     z = float(stats.norm.ppf(1 - (1 - conf / 100) / 2))

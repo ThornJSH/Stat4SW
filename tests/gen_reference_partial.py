@@ -5,7 +5,8 @@
  1) numpy 로 정의대로: 통제변수에 회귀한 잔차끼리의 상관 (lstsq)
  2) numpy 로 다른 경로: 변수+통제변수 상관행렬의 역행렬에서 −P_ij/√(P_ii P_jj) (통제변수만 있는 부분행렬을 쓰는 방식이 아니라 전체 변수 중 두 변수를 뺀 나머지를 통제하는 식)
  3) pingouin partial_corr (피어슨·스피어만): r, 신뢰구간, 유의확률, n
-스피어만은 모든 변수를 순위(동순위 평균)로 바꾼 뒤 같은 계산이다 (pingouin 과 같은 방식).
+스피어만은 모든 변수를 순위(동순위 평균)로 바꾼 뒤 같은 계산이다 (pingouin 과 같은 방식). 다만 신뢰구간의 표준오차는 Bonett & Wright(2000)의
+√((1 + r²/2)/(n − 3))에서 통제변수 수를 더 뺀 값이라, 피어슨의 표준오차를 쓰는 pingouin 의 구간과는 견주지 않는다.
 저장하는 값: 통제 전 상관 행렬, 편상관 r·p·95% 신뢰구간·자유도 (변수 쌍마다, 피어슨·스피어만)
 """
 import json
@@ -60,7 +61,7 @@ def analyse(name, V, C, vnames, cnames, conf=95):
             t = r * np.sqrt(df / (1 - r * r))
             p = float(2 * stats.t.sf(abs(t), df))
             z = np.arctanh(r)
-            se = 1 / np.sqrt(n - c - 3)
+            se = np.sqrt((1 + r * r / 2 if method == "spearman" else 1) / (n - c - 3))
             pr[i, j] = pr[j, i] = r
             pv[i, j] = pv[j, i] = p
             lo[i, j] = lo[j, i] = np.tanh(z - zc * se)
@@ -70,7 +71,7 @@ def analyse(name, V, C, vnames, cnames, conf=95):
             pgr = pg.partial_corr(data=data, x="x", y="y", covar=[f"z{q}" for q in range(c)], method=method).iloc[0]
             chk(pgr["r"], r, f"{name} {method} pingouin r ({i},{j})", 1e-8)
             chk(pgr["p_val"], p, f"{name} {method} pingouin p ({i},{j})", 1e-6, 1e-14)
-            if abs(conf - 95) < 1e-12:
+            if abs(conf - 95) < 1e-12 and method == "pearson":
                 chk(pgr["CI95"][0], lo[i, j], f"{name} {method} pingouin 하한", 1e-5, 2e-6)
                 chk(pgr["CI95"][1], hi[i, j], f"{name} {method} pingouin 상한", 1e-5, 2e-6)
         np.fill_diagonal(pr, 1.0)

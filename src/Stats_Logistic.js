@@ -235,7 +235,10 @@ function logRanks_(values) {
 }
 
 /**
- * ROC 분석: AUC (동점은 0.5), DeLong(1988) 표준오차, 정규 근사 신뢰구간, 귀무가설 AUC = 0.5 검정(Mann-Whitney 귀무분산).
+ * ROC 분석: AUC (동점은 0.5), DeLong 외(1988) 표준오차, 정규 근사 신뢰구간, 귀무가설 AUC = 0.5 검정.
+ * 검정은 Mann–Whitney U 검정의 점근 유의확률과 같다 (AUC = U/(mq), Hanley & McNeil 1982): z = (AUC − .5)/se0,
+ * se0² = [(N + 1) − Σ(t³ − t)/(N(N − 1))]/(12mq). t 는 예측확률이 같은 사례의 수(동순위 보정, Stats_Nonparam.js 의 분산과 같은 식).
+ * 2.2.2 까지는 동순위 항이 없어 예측확률이 같은 사례가 많으면 유의확률이 크게 나왔다. 예측확률이 모두 같으면 p 는 null.
  * 반환: { auc, se, lo, hi, p, points: [[1−특이도, 민감도], …] } (사건·비사건이 각각 1건 이상이어야 한다)
  */
 function rocAnalysis(p, y, conf, d) {
@@ -263,17 +266,17 @@ function rocAnalysis(p, y, conf, d) {
   }
   var se = Math.sqrt(svar(v10) / m + svar(v01) / q);
   var z = d.qnorm(1 - (1 - conf / 100) / 2);
-  var se0 = Math.sqrt((m + q + 1) / (12 * m * q));
-  var zt = (auc - 0.5) / se0;
   // 곡선: 임계값을 큰 것부터 내려 가며 (1−특이도, 민감도)
   var order = [];
   for (i = 0; i < n; i++) order.push(i);
   order.sort(function (a, b) { return p[b] - p[a]; });
-  var points = [[0, 0]], tp = 0, fp = 0;
+  var points = [[0, 0]], tp = 0, fp = 0, run = 0, tieSum = 0;
   for (i = 0; i < n; i++) {
     if (y[order[i]] === 1) tp++; else fp++;
-    if (i === n - 1 || p[order[i + 1]] !== p[order[i]]) points.push([fp / q, tp / m]);
+    run++;
+    if (i === n - 1 || p[order[i + 1]] !== p[order[i]]) { points.push([fp / q, tp / m]); tieSum += run * run * run - run; run = 0; }
   }
+  var var0 = tieSum < n * n * n - n ? ((n + 1) - tieSum / (n * (n - 1))) / (12 * m * q) : 0;
   if (points.length > LOG_ROC_POINTS_) {
     var stride = Math.ceil(points.length / LOG_ROC_POINTS_), thin = [];
     for (i = 0; i < points.length; i += stride) thin.push(points[i]);
@@ -282,7 +285,7 @@ function rocAnalysis(p, y, conf, d) {
   }
   return {
     auc: auc, se: se, lo: Math.max(0, auc - z * se), hi: Math.min(1, auc + z * se),
-    p: 2 * d.pnorm(Math.abs(zt), false), points: points, nPos: m, nNeg: q
+    p: var0 > 0 ? 2 * d.pnorm(Math.abs(auc - 0.5) / Math.sqrt(var0), false) : null, points: points, nPos: m, nNeg: q
   };
 }
 
@@ -531,7 +534,7 @@ function runLogistic(dataset, request) {
           { key: 'p', label: '유의확률 (AUC = .5)', format: { type: 'pvalue' } }
         ],
         rows: [{ auc: roc.auc, se: roc.se, lo: roc.lo, hi: roc.hi, p: roc.p }],
-        notes: ['AUC는 사건 사례가 비사건 사례보다 예측확률이 높을 확률(동점은 0.5)이다. .5는 무작위, 1은 완벽한 구분이다 (대략 .7 이상 쓸 만, .8 이상 좋음, .9 이상 매우 좋음). 표준오차는 DeLong(1988), 유의확률은 귀무가설 AUC = .5에 대한 검정이다.',
+        notes: ['AUC는 사건 사례가 비사건 사례보다 예측확률이 높을 확률(동점은 0.5)이다. .5는 무작위, 1은 완벽한 구분이다 (대략 .7 이상 쓸 만, .8 이상 좋음, .9 이상 매우 좋음). 표준오차는 DeLong 외(1988)의 방법이다. 유의확률은 귀무가설 AUC = .5에 대한 검정으로 Mann–Whitney U 검정의 점근 유의확률과 같고(Hanley & McNeil 1982), 예측확률이 같은 사례는 동순위로 보정한다.',
           '이 AUC는 모형을 만든 같은 자료로 계산해 낙관적일 수 있다 (새 자료에서는 더 낮을 수 있다).']
       });
       blocks.push(d.lineChartBlock('ROC 곡선', '1 − 특이도 (위양성률)', '민감도', [
