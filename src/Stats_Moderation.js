@@ -169,14 +169,11 @@ function moderationFit(input) {
     wvals.forEach(function (v) { if (v < wmin) wmin = v; if (v > wmax) wmax = v; });
     var shift = input.center ? wInfo.mean : 0;                  // 모형 좌표 = 원래 값 − shift
     var jn = johnsonNeyman(B[1 + ix], B[1 + res.iXW], V[ix][ix], V[ix][res.iXW], V[res.iXW][res.iXW], tc, wmin - shift, wmax - shift);
-    var regions = jn.regions.map(function (r) {
-      var lo = r.lo + shift, hi = r.hi + shift;
-      var cnt = wvals.filter(function (v) { return v >= lo && v <= hi; }).length;
-      return { lo: lo, hi: hi, sig: r.sig, sign: r.sign, pct: cnt / n * 100 };
-    });
-    // 경계에 걸린 사례가 두 구간에 겹쳐 세어지지 않게, 마지막 구간을 제외한 구간은 hi 미만만 센다
+    var regions = jn.regions.map(function (r) { return { lo: r.lo + shift, hi: r.hi + shift, sig: r.sig, sign: r.sign }; });
+    // 안쪽 경계로만 나눈다: 양 끝(최솟값·최댓값)은 평균을 뺐다 더한 반올림으로 빠질 수 있다
     regions.forEach(function (r, k) {
-      if (k < regions.length - 1) r.pct = wvals.filter(function (v) { return v >= r.lo && v < r.hi; }).length / n * 100;
+      var first = k === 0, last = k === regions.length - 1;
+      r.pct = wvals.filter(function (v) { return (first || v >= r.lo) && (last || v < r.hi); }).length / n * 100;
     });
     res.jn = { roots: jn.roots.map(function (r) { return r + shift; }), regions: regions, min: wmin, max: wmax };
   }

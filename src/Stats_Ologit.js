@@ -368,7 +368,7 @@ function runOrdinalLogit(dataset, request) {
     type: 'table', caption: '케이스 처리 요약',
     columns: [{ key: 'label', label: '' }, { key: 'n', label: 'N', format: { type: 'int' } }, { key: 'pct', label: '%', format: { type: 'fixed', digits: 1 } }],
     rows: sumRows,
-    notes: ['종속변수의 범주는 값이 작은 것부터 큰 순서(' + levels.map(function (l) { return l.label; }).join(' < ') + ')이다. 앞 세 줄의 % 는 분석에 포함한 사례 중 비율이다.']
+    notes: ['종속변수의 범주는 값이 작은 것부터 큰 순서(' + levels.map(function (l) { return l.label; }).join(' < ') + ')이다. 앞 ' + levels.length + '줄(범주별 사례 수)의 % 는 분석에 포함한 사례 중 비율이다.']
   });
 
   blocks.push({

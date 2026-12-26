@@ -62,8 +62,9 @@ test('효과크기: 계산할 수 없으면 null (사례 2개 미만, 분산 0)'
   assert.equal(E.effectIndependent({ n: 5, mean: 1, variance: 0 }, { n: 5, mean: 2, variance: 0 }, 95), null);
   assert.equal(E.effectPaired({ n: 5, mean: 1, sd: 0 }, 1, 1, 95), null);
   assert.equal(E.effectOneSample({ n: 1, mean: 3, sd: NaN }, 0, 95), null);
-  // t 가 매우 크면 정규 근사 표시
-  assert.equal(E.effectCI(9, 100, 99, 95).approx, true);
+  // 정규 근사는 자유도가 40만을 넘을 때만 (2.2.6부터 |t| 가 커도 비중심 t 로 구한다)
+  assert.equal(E.effectCI(9, 100, 99, 95).approx, false);
+  assert.equal(E.effectCI(0.5, 500001, 500000, 95).approx, true);
   assert.equal(E.effectCI(0.5, 40, 78, 95).approx, false);
 });
 

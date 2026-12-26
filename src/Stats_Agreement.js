@@ -180,6 +180,21 @@ function iccCompute(columns, conf) {
   var alpha = 1 - conf / 100;
   var ppf = function (q, a, b) { return d.qf(1 - q, a, b, false); };      // F 분포의 q 분위수
   var empty = function (key) { return { key: key, icc: null, F: null, df1: dfb, df2: null, p: null, lo: null, hi: null }; };
+  if (sse <= 1e-12 * sst && msb > 0) {                 // 오차 0(완전 일치, 또는 평가자마다 일정하게 다름): ICC 는 정의되고 F·구간만 없다
+    var same = ssj <= 1e-12 * sst;
+    var vals = { icc1: (msb - msw) / (msb + (k - 1) * msw), icc2: msb / (msb + k * msj / n), icc3: 1, icc1k: (msb - msw) / msb, icc2k: msb / (msb + msj / n), icc3k: 1 };
+    AGR_ICC_TYPES_.forEach(function (t) { var e = empty(t.key); e.icc = same ? 1 : vals[t.key]; r.rows.push(e); });
+    if (!same) {                                       // 일원 모형의 오차에는 평가자 차이가 들어 있어 F 와 구간이 있다
+      var Fw = msb / msw, d2w = n * (k - 1), fl = Fw / ppf(1 - alpha / 2, dfb, d2w), fu = Fw * ppf(1 - alpha / 2, d2w, dfb);
+      r.rows.forEach(function (e) {
+        if (e.key !== 'icc1' && e.key !== 'icc1k') return;
+        var one = e.key === 'icc1';
+        e.F = Fw; e.df2 = d2w; e.p = d.pf(Fw, dfb, d2w, false);
+        e.lo = one ? (fl - 1) / (fl + k - 1) : 1 - 1 / fl; e.hi = one ? (fu - 1) / (fu + k - 1) : 1 - 1 / fu;
+      });
+    }
+    return r;
+  }
   var ok = msb > 0 && msw > 0 && mse > 0 && isFinite(msb + msw + mse);
   if (!ok) { AGR_ICC_TYPES_.forEach(function (t) { r.rows.push(empty(t.key)); }); return r; }
   var icc1 = (msb - msw) / (msb + (k - 1) * msw);
@@ -404,6 +419,7 @@ function runIcc(dataset, request) {
   if (dataset.n > N) warnings.push('목록별 결측 제거로 ' + (dataset.n - N) + '건을 제외했습니다 (변수 중 하나라도 비어 있는 대상). 사용한 대상은 ' + N + '건입니다.');
   if (N < 20) warnings.push('대상이 ' + N + '건으로 적어 ICC의 신뢰구간이 매우 넓을 수 있습니다 (대상 30건 이상을 권장하는 기준이 흔합니다).');
   if (res.rows[0].icc === null) warnings.push('값에 변동이 없거나 오차가 0이라 ICC 를 계산할 수 없습니다.');
+  else if (res.rows[2].F === null) warnings.push('평가자들의 점수 차이가 모든 대상에서 같아 오차가 0입니다. ICC는 구했지만 비워 둔 F 검정과 신뢰구간은 계산할 수 없습니다.');
   var F = AGR_F3_;
   var blocks = [];
   blocks.push({

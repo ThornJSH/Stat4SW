@@ -200,7 +200,7 @@ function runKmeans(dataset, request) {
   var cenRows = res.centers.map(function (c, g) { var r = { label: '군집 ' + (g + 1) }; c.forEach(function (v, j) { r['v' + j] = v; }); return r; });
   blocks.push({
     type: 'table', caption: '최종 군집 중심' + (std === 'none' ? '' : ' (표준화한 값)'), columns: cenCols, rows: cenRows,
-    notes: std === 'none' ? [] : ['표준화한 값의 군집 평균이다. 0은 전체 평균, 양수는 평균보다 높음을 뜻한다. 원래 단위는 다음 표.']
+    notes: std === 'none' ? [] : ['표준화한 값의 군집 평균이다. ' + (std === 'range01' ? '0은 그 변수의 최솟값, 1은 최댓값이다.' : '0은 전체 평균, 양수는 평균보다 높음을 뜻한다.') + ' 원래 단위는 다음 표.']
   });
   var origCenters = res.centers.map(function (c, g) {
     var m = new Array(k).fill(0);

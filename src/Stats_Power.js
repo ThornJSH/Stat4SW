@@ -69,7 +69,7 @@ function powerOf(test, n, es, opt) {
   var alpha = opt.alpha, two = opt.tails !== 1;
   var t, df, ncp, tc, n1, n2;
   if (test === 'ttest2' || test === 'prop') {
-    n1 = n; n2 = Math.ceil(opt.ratio * n);
+    n1 = n; n2 = pwCeil_(opt.ratio * n);
     var scale = Math.sqrt(n1 * n2 / (n1 + n2));
     if (test === 'prop') {
       var z = d.qnorm(two ? alpha / 2 : alpha, false), delta = Math.abs(es) * scale;
@@ -190,12 +190,12 @@ function runPower(dataset, request) {
 
   var unitName = info.unit;
   var twoGroup = test === 'ttest2' || test === 'prop';
-  var totalOf = function (n) { return twoGroup ? n + Math.ceil(ratio * n) : test === 'anova' ? n * k : n; };
+  var totalOf = function (n) { return twoGroup ? n + pwCeil_(ratio * n) : test === 'anova' ? n * k : n; };
   var blocks = [];
   var inputRows = [
     { item: '검정', value: info.label },
     { item: '구하려는 값', value: solve === 'n' ? '필요한 표본 크기' : solve === 'power' ? '검정력' : '탐지 가능한 효과크기' },
-    { item: '유의수준 (α)', value: pwF_(alpha, 3) + (tails === 1 ? ' (단측)' : ' (양측)') }
+    { item: '유의수준 (α)', value: pwF_(alpha, 3) + (test === 'anova' || test === 'reg' ? '' : tails === 1 ? ' (단측)' : ' (양측)') }
   ];
   if (solve !== 'power') inputRows.push({ item: '목표 검정력 (1 − β)', value: pwF_(target, 3) });
   if (es !== null) inputRows.push({ item: '효과크기 (' + info.es + ')', value: esNote || (pwF_(es) + (usedMedium ? ' (입력이 없어 중간 효과 사용)' : '')) });
@@ -214,13 +214,13 @@ function runPower(dataset, request) {
     var ach = powerOf(test, nStar, es, popt);
     shownN = nStar;
     resRows.push({ item: '필요한 표본 크기 (' + unitName + ')', value: String(nStar) });
-    if (twoGroup) resRows.push({ item: '집단 2의 N', value: String(Math.ceil(ratio * nStar)) });
+    if (twoGroup) resRows.push({ item: '집단 2의 N', value: String(pwCeil_(ratio * nStar)) });
     resRows.push({ item: '총 인원', value: String(totalOf(nStar)) });
     resRows.push({ item: '그 크기에서 실제 검정력', value: pwF_(ach, 4) });
     if (dropout > 0) {
       var rec = pwCeil_(nStar / (1 - dropout / 100));
       resRows.push({ item: '탈락을 감안한 모집 인원 (' + unitName + ')', value: String(rec) });
-      resRows.push({ item: '탈락을 감안한 총 모집 인원', value: String(twoGroup ? rec + Math.ceil(ratio * rec) : test === 'anova' ? rec * k : rec) });
+      resRows.push({ item: '탈락을 감안한 총 모집 인원', value: String(twoGroup ? rec + pwCeil_(ratio * rec) : test === 'anova' ? rec * k : rec) });
     }
     if (nStar > 2000) warnings.push('필요한 표본 크기가 ' + nStar + '로 매우 큽니다. 효과크기가 실제로 그만큼 작은지(작은 효과를 확인하려는 것인지) 다시 확인하세요.');
   } else if (solve === 'power') {

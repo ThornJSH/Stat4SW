@@ -314,6 +314,19 @@ function qt(p, df, lowerTail) {
 
 /* ---------- 비중심 t 분포 ---------- */
 
+/** 비중심 t 누적확률을 정의대로 적분한다: ∫ Φ(t·s − δ) f(s) ds, df·s² ~ χ²(df). 비중심모수가 커서 급수를 쓸 수 없을 때 (심슨 공식, 간격은 Φ가 바뀌는 폭 1/|t|에 맞춤) */
+function pnctIntegral_(t, df, ncp) {
+  var a = Math.max(0, 1 - 9 / Math.sqrt(df)), b = 1 + 9 / Math.sqrt(df);
+  var m = 2 * Math.floor(Math.min(1e5, Math.max(500, 4 * Math.abs(t) * (b - a)))), h = (b - a) / m, sum = 0;
+  var c = Math.log(2) + df / 2 * Math.log(df / 2) - lgamma(df / 2);
+  for (var i = 0; i <= m; i++) {
+    var s = a + h * i;
+    if (s === 0 && df !== 1) continue;
+    sum += (i === 0 || i === m ? 1 : i % 2 ? 4 : 2) * pnorm(t * s - ncp, true) * Math.exp(c + (df === 1 ? 0 : (df - 1) * Math.log(s)) - df * s * s / 2);
+  }
+  return Math.min(1, Math.max(0, sum * h / 3));
+}
+
 /**
  * 비중심 t 분포의 누적확률 P(T ≤ t), 자유도 df, 비중심 모수 ncp (Lenth 1989, AS 243의 급수; R의 pnt 와 같은 방식).
  * 효과크기(Cohen d)의 정확 신뢰구간에 쓴다. 자유도가 4e5를 넘거나 |ncp|가 약 37.6을 넘으면 정규 근사로 바꾼다.
@@ -324,7 +337,8 @@ function pnct(t, df, ncp) {
   var negdel = false, tt = t, del = ncp;
   if (t < 0) { negdel = true; tt = -t; del = -ncp; }
   var tnc;
-  if (df > 4e5 || del * del > 2 * Math.LN2 * 1021) {
+  if (df <= 4e5 && del * del > 2 * Math.LN2 * 1021) return pnctIntegral_(t, df, ncp);
+  if (df > 4e5) {
     var s0 = 1 / (4 * df);
     var z = (tt * (1 - s0) - del) / Math.sqrt(1 + tt * tt * 2 * s0);
     tnc = pnorm(z, true);

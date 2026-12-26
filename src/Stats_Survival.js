@@ -89,9 +89,9 @@ function svAtRisk_(km, t) {
 /** 시점 t 의 생존율: { s, se, lo, hi } (마지막 관측 뒤인데 생존율이 0 이 아니면 s = null) */
 function svSurvivalAt(km, t) {
   var k = svStepAt_(km, t);
+  var s = k < 0 ? 1 : km.S[k];
+  if (t > km.tmax && s > 0) return { s: null, se: null, lo: null, hi: null };     // 사건이 없던 집단도 마지막 관측 뒤는 추정할 수 없다
   if (k < 0) return { s: 1, se: 0, lo: null, hi: null };
-  var s = km.S[k];
-  if (t > km.tmax && s > 0) return { s: null, se: null, lo: null, hi: null };
   return { s: s, se: km.se[k], lo: s > 0 ? km.lo[k] : null, hi: s > 0 ? km.hi[k] : null };
 }
 

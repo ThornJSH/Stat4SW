@@ -101,6 +101,11 @@ function runIpa(dataset, request) {
     np = diffs.length;
     var mdiff = np ? sd / np : null, sdiff = null;
     if (np > 1) { for (i = 0; i < np; i++) sdd += (diffs[i] - mdiff) * (diffs[i] - mdiff); sdiff = Math.sqrt(sdd / (np - 1)); }
+    if (sdiff !== null) {                                     // 차이가 모두 같으면 0 (소수의 반올림 찌꺼기 제외)
+      var big = 0;
+      for (i = 0; i < dataset.n; i++) if (!(use && !use[i]) && ci[i] !== null && cp[i] !== null) big = Math.max(big, Math.abs(ci[i]) + Math.abs(cp[i]));
+      if (diffs.every(function (v) { return Math.abs(v - mdiff) <= 1e-12 * big; })) sdiff = 0;
+    }
     var test = { n: np, mdiff: mdiff, sd: sdiff, t: null, df: null, p: null, dz: null };
     if (np > 2 && sdiff > 0) {
       test.t = mdiff / (sdiff / Math.sqrt(np)); test.df = np - 1; test.p = d.pValueT(test.t, test.df); test.dz = mdiff / sdiff;

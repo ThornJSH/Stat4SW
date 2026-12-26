@@ -36,11 +36,11 @@ function effSolveNcp_(t, df, p) {
 
 /**
  * Cohen d 의 정확 신뢰구간. d: 관측 d, nEff: 유효 표본, df, conf: 신뢰수준(%)
- * 반환: { lo, hi, approx } (approx: |t| 가 커서(약 35 초과) 비중심 t 의 정규 근사를 쓴 구간)
+ * 반환: { lo, hi, approx } (approx: 자유도가 40만을 넘어 비중심 t 의 정규 근사를 쓴 구간)
  */
 function effectCI(d, nEff, df, conf) {
   var t = d * Math.sqrt(nEff), a = (1 - conf / 100) / 2, s = Math.sqrt(nEff);
-  return { lo: effSolveNcp_(t, df, 1 - a) / s, hi: effSolveNcp_(t, df, a) / s, approx: Math.abs(t) > 35 };
+  return { lo: effSolveNcp_(t, df, 1 - a) / s, hi: effSolveNcp_(t, df, a) / s, approx: df > 4e5 };
 }
 
 function effBuild_(d, nEff, df, conf, extra) {

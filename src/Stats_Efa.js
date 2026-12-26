@@ -58,7 +58,7 @@ function efaCorrelation(cols) {
   for (j = 0; j < p; j++) {
     var cj = new Array(n), ss = 0;
     for (t = 0; t < n; t++) { cj[t] = cols[j][t] - mean[j]; ss += cj[t] * cj[t]; }
-    if (!(ss > 0)) return { constant: j };
+    if (!(ss > 0) || cols[j].every(function (v) { return v === cols[j][0]; })) return { constant: j };     // 0.1 처럼 이진수로 딱 떨어지지 않는 값은 모두 같아도 평균과의 차이가 0이 아니다
     var sd = Math.sqrt(ss);
     for (t = 0; t < n; t++) cj[t] /= sd;
     c.push(cj);
@@ -642,12 +642,12 @@ function runEfa(dataset, request) {
     return { type: 'table', caption: caption, columns: cols, rows: rows, notes: notes };
   };
   blocks.push(loadingCols(res.L, (res.rotated ? word + ' 행렬 (회전 전)' : word + ' 행렬'),
-    '추출 방법: ' + (method === 'pca' ? '주성분' : '주축분해') + (res.paf ? ' (' + res.paf.iterations + '회 반복 후 수렴)' : '') + '. 각 ' + word + '의 적재값 합이 양수가 되도록 부호를 맞췄다.'));
+    '추출 방법: ' + (method === 'pca' ? '주성분' : '주축분해') + (res.paf ? ' (' + res.paf.iterations + (res.paf.converged ? '회 반복 후 수렴)' : '회 반복, 수렴하지 않음)') : '') + '. 각 ' + word + '의 적재값 합이 양수가 되도록 부호를 맞췄다.'));
   if (res.rotated && !obl) {
     blocks.push(loadingCols(res.rotated, '회전된 ' + word + ' 행렬', '회전 방법: 베리맥스 (Kaiser 정규화). ' + word + '은 회전 뒤 제곱합이 큰 순으로 번호를 붙였다. 해석에는 이 행렬을 쓴다.'));
   }
   if (obl) {
-    blocks.push(loadingCols(res.rotated, '패턴 행렬', '회전 방법: 프로맥스 (사각, Kaiser 정규화, κ=' + EFA_PROMAX_KAPPA_ + '). 패턴 행렬은 다른 ' + word + '의 영향을 뺀 각 ' + word + '의 고유한 기여라 ' + word + ' 해석에 쓴다. ' + word + '은 회전 전 적재값의 제곱합이 큰 순으로 번호를 붙였다.'));
+    blocks.push(loadingCols(res.rotated, '패턴 행렬', '회전 방법: 프로맥스 (사각, Kaiser 정규화, κ=' + EFA_PROMAX_KAPPA_ + '). 패턴 행렬은 다른 ' + word + '의 영향을 뺀 각 ' + word + '의 고유한 기여라 ' + word + ' 해석에 쓴다. ' + word + '은 패턴 행렬의 제곱합이 큰 순으로 번호를 붙였다.'));
     blocks.push(loadingCols(res.structure, '구조 행렬', '구조 행렬은 변수와 ' + word + ' 사이의 상관 (= 패턴 행렬 × ' + word + ' 상관 행렬)이다. 사각 회전에서는 패턴 행렬과 다르다.'));
     var phiCols = [{ key: 'name', label: '' }];
     for (var pf = 0; pf < m; pf++) phiCols.push({ key: 'f' + pf, label: word + ' ' + (pf + 1), format: F3 });
